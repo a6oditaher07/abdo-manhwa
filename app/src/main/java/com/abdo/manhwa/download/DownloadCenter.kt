@@ -62,6 +62,18 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+/** نتيجة فحص مانهوا من المكتبة مقابل موقعها */
+data class SyncInfo(
+    val sourceUrl: String,
+    val total: Int,
+    /** الفصول غير الموجودة في المكتبة، مرتبة من الأقدم إلى الأحدث */
+    val missing: List<ScanChapter>,
+    val coverUrl: String?,
+    val description: String
+) {
+    val downloaded: Int get() = (total - missing.size).coerceAtLeast(0)
+}
+
 enum class DlStatus { QUEUED, EXTRACTING, DOWNLOADING, PAUSED, DONE, FAILED }
 
 /** طلب تحميل فصل واحد */
@@ -259,6 +271,58 @@ object DownloadCenter {
         }
     }
 
+    /**
+     * يفحص صفحة المانهوا في موقعها (كل صفحات الترقيم) ويقارن فصولها بما في المكتبة.
+     * الفصل يُعدّ موجوداً إن تطابق عنوانه أو رقمه مع فصل في المكتبة.
+     * يرمي IOException برسالة مفهومة عند الفشل.
+     */
+    suspend fun checkManga(libraryTitle: String, sourceUrl: String): SyncInfo {
+        if (!initialized) throw IOException("التطبيق غير جاهز")
+        log("فحص فصول $libraryTitle من $sourceUrl")
+        val full = collectAllPages(sourceUrl)
+            ?: throw IOException("تعذّر قراءة صفحة المانهوا. تأكد من الرابط والاتصال ثم أعد المحاولة")
+        val unique = LinkedHashMap<String, ScanChapter>()
+        full.chapters.forEach { unique.putIfAbsent(it.url.substringBefore('#'), it) }
+        if (unique.isEmpty()) {
+            throw IOException("لم أجد قائمة فصول في هذه الصفحة. استخدم رابط صفحة المانهوا نفسها وليس رابط فصل")
+        }
+        val ordered = unique.values.withIndex()
+            .sortedWith(compareBy<IndexedValue<ScanChapter>>({ chapterNumber(it.value.title) }, { it.index }))
+            .map { it.value }
+        val haveTitles = repository.downloadedChapterKeys(libraryTitle)
+        val haveNumbers = haveTitles.map { chapterNumber(it) }.filter { it != Double.MAX_VALUE }.toSet()
+        val missing = ordered.filter { c ->
+            val number = chapterNumber(c.title)
+            normalizeTitleKey(c.title) !in haveTitles && (number == Double.MAX_VALUE || number !in haveNumbers)
+        }
+        log("فحص المكتبة: ${ordered.size} فصل في الموقع، ${missing.size} غير محمّل")
+        return SyncInfo(
+            sourceUrl = sourceUrl,
+            total = ordered.size,
+            missing = missing,
+            coverUrl = full.cover,
+            description = full.description
+        )
+    }
+
+    /** يضيف الفصول غير المحمّلة إلى الطابور بنفس ترتيبها (من الأقدم إلى الأحدث) */
+    fun downloadMissing(libraryTitle: String, info: SyncInfo) {
+        if (!initialized || info.missing.isEmpty()) return
+        ensureService()
+        enqueue(
+            info.missing.map {
+                DlRequest(
+                    mangaTitle = libraryTitle,
+                    mangaDescription = info.description,
+                    coverUrl = info.coverUrl,
+                    chapterTitle = it.title,
+                    chapterUrl = it.url.substringBefore('#'),
+                    mangaUrl = info.sourceUrl
+                )
+            }
+        )
+    }
+
     fun pause(key: String) {
         jobs[key]?.cancel()
         update(key) {
@@ -426,6 +490,7 @@ object DownloadCenter {
                 stagingDir = staging,
                 dirName = "dl_" + hashOf(key)
             )
+            task.mangaUrl?.let { SourceStore.put(appContext, task.mangaTitle, it) }
         }
         urlsCache.remove(key)
         update(key) { copy(status = DlStatus.DONE, done = urls.size, total = urls.size, error = null) }
