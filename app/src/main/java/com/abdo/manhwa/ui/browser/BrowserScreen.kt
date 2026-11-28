@@ -10,6 +10,8 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -93,6 +95,7 @@ fun BrowserScreen(onBack: () -> Unit) {
     var showSheet by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showHomeDialog by remember { mutableStateOf(homeUrl.isEmpty()) }
+    var adBlock by remember { mutableStateOf(AdBlocker.load(context)) }
 
     val tasks by DownloadCenter.tasks.collectAsState()
     val activeCount = tasks.count {
@@ -288,6 +291,24 @@ fun BrowserScreen(onBack: () -> Unit) {
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text(if (adBlock) "مانع الإعلانات: مفعّل" else "مانع الإعلانات: متوقف") },
+                                leadingIcon = { Icon(Icons.Filled.Block, contentDescription = null) },
+                                trailingIcon = {
+                                    Switch(checked = adBlock, onCheckedChange = null)
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    adBlock = !adBlock
+                                    AdBlocker.set(context, adBlock)
+                                    Toast.makeText(
+                                        context,
+                                        if (adBlock) "تم تفعيل مانع الإعلانات" else "تم إيقاف مانع الإعلانات",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    webView?.reload()
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text("إعادة فحص الصفحة") },
                                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                                 onClick = {
@@ -385,6 +406,21 @@ fun BrowserScreen(onBack: () -> Unit) {
                         }
                     }
                     webViewClient = object : WebViewClient() {
+                        override fun shouldInterceptRequest(
+                            view: WebView,
+                            request: WebResourceRequest
+                        ): WebResourceResponse? {
+                            // يُنفَّذ على خيط شبكة وليس الرئيسي: نقرأ AdBlocker.enabled فقط
+                            return if (!request.isForMainFrame && AdBlocker.isBlocked(request.url)) {
+                                AdBlocker.emptyResponse()
+                            } else super.shouldInterceptRequest(view, request)
+                        }
+
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                            // منع التحويل التلقائي/النوافذ المنبثقة إلى نطاقات الإعلانات
+                            return AdBlocker.isBlocked(request.url)
+                        }
+
                         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                             super.onPageStarted(view, url, favicon)
                             scan = null
@@ -396,6 +432,7 @@ fun BrowserScreen(onBack: () -> Unit) {
                             super.onPageFinished(view, url)
                             if (url != null) urlText = url
                             canGoBack = view.canGoBack()
+                            if (AdBlocker.enabled) view.evaluateJavascript(AdBlocker.COSMETIC_JS, null)
                             CookieManager.getInstance().flush()
                             scanPage(900)
                             scanPage(3500)
