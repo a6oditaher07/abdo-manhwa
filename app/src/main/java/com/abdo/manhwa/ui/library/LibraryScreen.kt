@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Language
@@ -36,6 +37,7 @@ fun LibraryScreen(
     val uiState by viewModel.uiState.collectAsState()
     var longPressedItem by remember { mutableStateOf<LibraryItemUi?>(null) }
     var confirmDeleteItem by remember { mutableStateOf<MangaEntity?>(null) }
+    var syncItem by remember { mutableStateOf<MangaEntity?>(null) }
 
     Scaffold(
         containerColor = BackgroundDark,
@@ -125,6 +127,14 @@ fun LibraryScreen(
                     }
                 )
                 ListItem(
+                    headlineContent = { Text("تنزيل الفصول") },
+                    leadingContent = { Icon(Icons.Filled.CloudDownload, contentDescription = null) },
+                    modifier = Modifier.clickableRow {
+                        syncItem = item.manga
+                        longPressedItem = null
+                    }
+                )
+                ListItem(
                     headlineContent = { Text("حذف المانهوا", color = MaterialTheme.colorScheme.error) },
                     leadingContent = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                     modifier = Modifier.clickableRow {
@@ -134,6 +144,10 @@ fun LibraryScreen(
                 )
             }
         }
+    }
+
+    syncItem?.let { manga ->
+        MangaSyncDialog(manga = manga, onDismiss = { syncItem = null })
     }
 
     confirmDeleteItem?.let { manga ->
@@ -156,4 +170,3 @@ fun LibraryScreen(
 
 private fun Modifier.clickableRow(onClick: () -> Unit): Modifier =
     this.clickable(onClick = onClick)
-
