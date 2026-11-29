@@ -69,7 +69,9 @@ data class SyncInfo(
     /** الفصول غير الموجودة في المكتبة، مرتبة من الأقدم إلى الأحدث */
     val missing: List<ScanChapter>,
     val coverUrl: String?,
-    val description: String
+    val description: String,
+    /** فصول موجودة في المكتبة لكن صورها قليلة جداً (تحميل ناقص أو خاطئ) وتحتاج إعادة تحميل */
+    val suspicious: List<ScanChapter> = emptyList()
 ) {
     val downloaded: Int get() = (total - missing.size).coerceAtLeast(0)
 }
@@ -115,6 +117,8 @@ data class DlTask(
 object DownloadCenter {
 
     private const val MAX_ACTIVE = 1
+    /** قائمة صور جاهزة من الصفحة المفتوحة لا نثق بها إن كانت أقل من هذا العدد (نفحص الفصل من جديد) */
+    private const val MIN_TRUSTED_HINT = 8
     private const val PARALLEL = 4
     private const val EXTRACT_TIMEOUT_MS = 120_000L
     private const val FULL_TIMEOUT_MS = 150_000L
@@ -204,7 +208,9 @@ object DownloadCenter {
         if (fresh.isEmpty()) return
         requests.forEach { r ->
             val known = r.imageUrls
-            if (!known.isNullOrEmpty() && fresh.any { it.key == r.chapterUrl }) urlsCache[r.chapterUrl] = known
+            if (!known.isNullOrEmpty() && known.size >= MIN_TRUSTED_HINT && fresh.any { it.key == r.chapterUrl }) {
+                urlsCache[r.chapterUrl] = known
+            }
         }
         _tasks.value = base.filter { old -> fresh.none { it.key == old.key } } + fresh
         pump()
@@ -295,22 +301,48 @@ object DownloadCenter {
             val number = chapterNumber(c.title)
             normalizeTitleKey(c.title) !in haveTitles && (number == Double.MAX_VALUE || number !in haveNumbers)
         }
-        log("فحص المكتبة: ${ordered.size} فصل في الموقع، ${missing.size} غير محمّل")
+        // فصول محمّلة لكن صورها قليلة جداً مقارنةً بالمعتاد في هذه المانهوا
+        val health = repository.chapterHealth(libraryTitle)
+        val counts = health.mapNotNull { it.images }.filter { it > 0 }.sorted()
+        val median = if (counts.size >= 3) counts[counts.size / 2] else null
+        val suspicious = health
+            .filter { h ->
+                val n = h.images
+                n != null && (
+                    (n <= 4 && (median == null || median >= 10)) ||
+                        (median != null && median >= 10 && n * 10 < median * 4)
+                    )
+            }
+            .mapNotNull { h ->
+                val num = chapterNumber(h.title)
+                val k = normalizeTitleKey(h.title)
+                ordered.firstOrNull {
+                    normalizeTitleKey(it.title) == k || (num != Double.MAX_VALUE && chapterNumber(it.title) == num)
+                }
+            }
+            .distinctBy { it.url }
+        log("فحص المكتبة: ${ordered.size} فصل في الموقع، ${missing.size} غير محمّل، ${suspicious.size} ناقص")
         return SyncInfo(
             sourceUrl = sourceUrl,
             total = ordered.size,
             missing = missing,
             coverUrl = full.cover,
-            description = full.description
+            description = full.description,
+            suspicious = suspicious
         )
     }
 
     /** يضيف الفصول غير المحمّلة إلى الطابور بنفس ترتيبها (من الأقدم إلى الأحدث) */
-    fun downloadMissing(libraryTitle: String, info: SyncInfo) {
-        if (!initialized || info.missing.isEmpty()) return
+    fun downloadMissing(libraryTitle: String, info: SyncInfo) = enqueueChapters(libraryTitle, info, info.missing)
+
+    /** يعيد تحميل الفصول الناقصة (صورها قليلة) فيحلّ المحمّل الجديد محلّ القديم */
+    fun redownloadSuspicious(libraryTitle: String, info: SyncInfo) = enqueueChapters(libraryTitle, info, info.suspicious)
+
+    private fun enqueueChapters(libraryTitle: String, info: SyncInfo, chapters: List<ScanChapter>) {
+        if (!initialized || chapters.isEmpty()) return
         ensureService()
         enqueue(
-            info.missing.map {
+            chapters.map {
                 DlRequest(
                     mangaTitle = libraryTitle,
                     mangaDescription = info.description,
@@ -446,6 +478,7 @@ object DownloadCenter {
         val staging = stagingDir(key)
 
         var found = urlsCache[key]
+        var fromHint = found != null
         if (found == null) {
             update(key) { copy(status = DlStatus.EXTRACTING, error = null) }
             found = extractImageUrls(key)
@@ -453,8 +486,29 @@ object DownloadCenter {
                 fail(key, "لم أجد صور الفصل. افتح الفصل في المتصفح مرة واحدة ثم أعد المحاولة")
                 return
             }
-            urlsCache[key] = found
         }
+        // أبقِ صور الفصل الفعلية فقط (تشترك في نفس المجلد على الخادم) واستبعد صور الإعلانات والأعمال المشابهة
+        found = mainCluster(found)
+
+        // قارن بعدد الصور المعتاد في هذه المانهوا: العدد القليل جداً يعني أننا التقطنا صوراً خاطئة
+        val typical = repository.typicalImageCount(task.mangaTitle)
+        if (typical != null && typical >= 10 && found.size * 10 < typical * 4) {
+            if (fromHint) {
+                log("عدد الصور المقروء من الصفحة (${found.size}) قليل مقارنة بالمعتاد ($typical): إعادة فحص الفصل")
+                update(key) { copy(status = DlStatus.EXTRACTING, error = null) }
+                found = mainCluster(extractImageUrls(key))
+                fromHint = false
+            }
+            if (found.size * 10 < typical * 4) {
+                fail(
+                    key,
+                    "عدد الصور (${found.size}) أقل بكثير من المعتاد في هذه المانهوا (حوالي $typical). " +
+                        "لم يُحفظ الفصل حتى لا تُضاف صور خاطئة. افتح الفصل في المتصفح ثم أعد المحاولة"
+                )
+                return
+            }
+        }
+        urlsCache[key] = found
         val urls: List<String> = found
 
         val already = withContext(Dispatchers.IO) { countImages(staging) }
@@ -464,6 +518,13 @@ object DownloadCenter {
         downloadImages(key, urls, staging)
         // تأكد أن كل الصور موجودة بالترتيب وسليمة، وأعد تحميل التالف مرة واحدة
         verifyAndRepair(key, urls, staging)
+
+        // احذف الصور التي لا تشبه صفحات الفصل (أيقونات صغيرة أو لافتات عريضة رفيعة)
+        val kept = withContext(Dispatchers.IO) { dropJunkImages(staging) }
+        if (kept == 0 || kept * 2 < urls.size) {
+            fail(key, "معظم الصور المحمّلة لا تشبه صفحات فصل (صغيرة أو إعلانات). لم يُحفظ الفصل")
+            return
+        }
 
         withContext(Dispatchers.IO) { writeHtml(staging, task.chapterTitle) }
 
@@ -673,6 +734,30 @@ object DownloadCenter {
     }
 
     // ───────────────────────── المرحلة 2: تحميل الصور ─────────────────────────
+
+    /** يُبقي أكبر مجموعة صور تشترك في نفس المجلد (إن كانت ≥ 60% من الكل)، وإلا يُبقي القائمة كما هي */
+    private fun mainCluster(urls: List<String>): List<String> {
+        if (urls.size < 4) return urls
+        fun dirOf(u: String) = u.substringBefore('?').substringBeforeLast('/')
+        val groups = urls.groupBy { dirOf(it) }
+        val top = groups.maxByOrNull { it.value.size } ?: return urls
+        return if (top.value.size * 10 >= urls.size * 6) urls.filter { dirOf(it) == top.key } else urls
+    }
+
+    /** يحذف الصور الصغيرة جداً أو اللافتات العريضة الرفيعة، ويُعيد عدد الصور المتبقية */
+    private fun dropJunkImages(dir: File): Int {
+        val files = dir.listFiles()?.filter { isImageFile(it) } ?: return 0
+        var kept = 0
+        for (f in files) {
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(f.absolutePath, o)
+            val w = o.outWidth
+            val h = o.outHeight
+            val junk = w in 1..249 || (h in 1..119 && w > h * 4)
+            if (junk) f.delete() else kept++
+        }
+        return kept
+    }
 
     private fun pad(index: Int): String = (index + 1).toString().padStart(3, '0')
 
