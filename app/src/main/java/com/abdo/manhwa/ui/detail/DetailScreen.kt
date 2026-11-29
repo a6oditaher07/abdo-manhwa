@@ -22,6 +22,7 @@ import com.abdo.manhwa.data.local.entity.ChapterEntity
 import com.abdo.manhwa.ui.theme.AccentPrimary
 import com.abdo.manhwa.ui.theme.BackgroundDark
 import com.abdo.manhwa.ui.theme.SurfaceVariantDark
+import com.abdo.manhwa.util.rememberChapterSizeText
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -182,6 +183,15 @@ private fun ChapterRow(chapter: ChapterEntity, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(chapter.title, color = Color.White, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        val sizeText = rememberChapterSizeText(chapter.filePath)
+        if (sizeText.isNotEmpty()) {
+            Text(
+                sizeText,
+                color = Color.White.copy(alpha = 0.5f),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 10.dp)
+            )
+        }
         if (chapter.isRead) {
             Icon(Icons.Filled.CheckCircle, contentDescription = "مقروء", tint = AccentPrimary)
         } else if (chapter.scrollPercent > 0f) {
