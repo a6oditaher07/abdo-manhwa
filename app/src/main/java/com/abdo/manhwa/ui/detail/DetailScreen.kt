@@ -1,6 +1,8 @@
 package com.abdo.manhwa.ui.detail
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,9 +18,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.abdo.manhwa.data.local.entity.ChapterEntity
+import com.abdo.manhwa.data.repository.MangaRepository
+import com.abdo.manhwa.ui.library.MangaSyncDialog
+import com.abdo.manhwa.util.ChapterStars
+import kotlinx.coroutines.launch
 import com.abdo.manhwa.ui.theme.AccentPrimary
 import com.abdo.manhwa.ui.theme.BackgroundDark
 import com.abdo.manhwa.ui.theme.SurfaceVariantDark
@@ -37,6 +44,13 @@ fun DetailScreen(
     LaunchedEffect(mangaId) { viewModel.init(mangaId) }
     val state by viewModel.uiState.collectAsState()
     var confirmDelete by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repo = remember { MangaRepository(context) }
+    val stars = remember { mutableStateListOf<Long>().apply { addAll(ChapterStars.all(context)) } }
+    var syncOpen by remember { mutableStateOf(false) }
+    var menuChapter by remember { mutableStateOf<ChapterEntity?>(null) }
+    var deleteChapter by remember { mutableStateOf<ChapterEntity?>(null) }
 
     LaunchedEffect(state.isDeleted) {
         if (state.isDeleted) onBack()
@@ -133,6 +147,13 @@ fun DetailScreen(
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(onClick = { syncOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.CloudDownload, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("تحميل الفصول")
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
                 OutlinedButton(onClick = onAddChapters, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.Add, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
@@ -145,11 +166,70 @@ fun DetailScreen(
             }
 
             items(state.chapters, key = { it.id }) { chapter ->
-                ChapterRow(chapter = chapter, onClick = { onOpenChapter(chapter.id) })
+                ChapterRow(
+                    chapter = chapter,
+                    starred = stars.contains(chapter.id),
+                    onClick = { onOpenChapter(chapter.id) },
+                    onLongClick = { menuChapter = chapter }
+                )
             }
 
             item { Spacer(modifier = Modifier.height(24.dp)) }
         }
+    }
+
+    if (syncOpen && manga != null) {
+        MangaSyncDialog(manga = manga, onDismiss = { syncOpen = false })
+    }
+
+    menuChapter?.let { chapter ->
+        val isStarred = stars.contains(chapter.id)
+        ModalBottomSheet(onDismissRequest = { menuChapter = null }) {
+            Column(modifier = Modifier.padding(bottom = 24.dp)) {
+                Text(chapter.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp))
+                ListItem(
+                    headlineContent = { Text(if (isStarred) "إزالة النجمة" else "إضافة نجمة") },
+                    leadingContent = {
+                        Icon(
+                            if (isStarred) Icons.Filled.StarBorder else Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = Color(0xFFFFC107)
+                        )
+                    },
+                    modifier = Modifier.clickable {
+                        if (ChapterStars.toggle(context, chapter.id)) stars.add(chapter.id) else stars.remove(chapter.id)
+                        menuChapter = null
+                    }
+                )
+                ListItem(
+                    headlineContent = { Text("حذف هذا الفصل", color = MaterialTheme.colorScheme.error) },
+                    leadingContent = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                    modifier = Modifier.clickable {
+                        deleteChapter = chapter
+                        menuChapter = null
+                    }
+                )
+            }
+        }
+    }
+
+    deleteChapter?.let { chapter ->
+        AlertDialog(
+            onDismissRequest = { deleteChapter = null },
+            title = { Text("حذف \"${chapter.title}\"؟") },
+            text = { Text("سيُحذف هذا الفصل وملفاته من الجهاز. يمكنك إعادة تحميله لاحقاً من «تحميل الفصول».") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        repo.deleteChapterWithFiles(chapter)
+                        ChapterStars.remove(context, chapter.id)
+                        stars.remove(chapter.id)
+                    }
+                    deleteChapter = null
+                }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleteChapter = null }) { Text("إلغاء") } }
+        )
     }
 
     if (confirmDelete) {
@@ -171,22 +251,27 @@ fun DetailScreen(
 }
 
 @Composable
-private fun ChapterRow(chapter: ChapterEntity, onClick: () -> Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+private fun ChapterRow(chapter: ChapterEntity, starred: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(SurfaceVariantDark)
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (starred) {
+            Icon(Icons.Filled.Star, contentDescription = "مميّز", tint = Color(0xFFFFC107))
+            Spacer(modifier = Modifier.width(8.dp))
+        }
         Text(chapter.title, color = Color.White, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         val sizeText = rememberChapterSizeText(chapter.filePath)
         if (sizeText.isNotEmpty()) {
             Text(
-                sizeText,
+                "\u2066$sizeText\u2069",
                 color = Color.White.copy(alpha = 0.5f),
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.padding(horizontal = 10.dp)
