@@ -23,6 +23,9 @@ data class PickedChapter(
     val title: String
 )
 
+/** عدد صور فصل محمّل من الإنترنت (null = فصل SingleFile قديم لا يمكن عدّ صوره) */
+data class ChapterHealth(val title: String, val images: Int?)
+
 class MangaRepository(context: Context) {
 
     private val db = AppDatabase.getInstance(context)
@@ -176,6 +179,26 @@ class MangaRepository(context: Context) {
         return mangaDao.observeAll().first().firstOrNull { normalizeTitleKey(it.title) == key }
     }
 
+    private fun imageCountOf(path: String?): Int? {
+        if (path.isNullOrBlank()) return null
+        val file = File(path)
+        val dir = file.parentFile ?: return null
+        if (file.name != "index.html" || !dir.name.startsWith("dl_")) return null
+        return dir.listFiles()?.count { it.isFile && it.name != "index.html" && !it.name.endsWith(".part") }
+    }
+
+    /** عدد الصور لكل فصل محمّل من المانهوا (للتحقق من الفصول الناقصة) */
+    suspend fun chapterHealth(mangaTitle: String): List<ChapterHealth> = withContext(Dispatchers.IO) {
+        val manga = findByTitleInternal(mangaTitle) ?: return@withContext emptyList()
+        chapterDao.getByManga(manga.id).map { ChapterHealth(it.title, imageCountOf(it.filePath)) }
+    }
+
+    /** العدد المعتاد لصور الفصل في هذه المانهوا (الوسيط)، أو null إن لم تتوفر 3 فصول محمّلة على الأقل */
+    suspend fun typicalImageCount(mangaTitle: String): Int? {
+        val counts = chapterHealth(mangaTitle).mapNotNull { it.images }.filter { it > 0 }.sorted()
+        return if (counts.size >= 3) counts[counts.size / 2] else null
+    }
+
     /** عناوين الفصول الموجودة فعلاً في المكتبة لمانهوا بهذا الاسم (فارغة إن لم توجد المانهوا) */
     suspend fun downloadedChapterKeys(mangaTitle: String): Set<String> = withContext(Dispatchers.IO) {
         val manga = findByTitleInternal(mangaTitle) ?: return@withContext emptySet()
@@ -221,7 +244,13 @@ class MangaRepository(context: Context) {
         val duplicate = chapters.firstOrNull { normalizeTitleKey(it.title) == normalizeTitleKey(chapterTitle) }
         if (duplicate != null) {
             // الفصل موجود (مثلاً نسخة SingleFile قديمة): نستبدل مساره بالنسخة المحمّلة
+            val oldPath: String? = duplicate.filePath
             chapterDao.update(duplicate.copy(filePath = htmlPath))
+            // نظّف مجلد النسخة القديمة (محمّلة سابقاً) إن كان مختلفاً عن الجديد
+            val oldDir = oldPath?.let { File(it).parentFile }
+            if (oldDir != null && oldDir.name.startsWith("dl_") && oldDir.absolutePath != target.absolutePath) {
+                oldDir.deleteRecursively()
+            }
         } else {
             val nextIndex = (chapters.maxOfOrNull { it.orderIndex } ?: -1) + 1
             chapterDao.insertAll(
