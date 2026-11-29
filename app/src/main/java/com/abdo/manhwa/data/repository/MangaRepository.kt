@@ -166,6 +166,21 @@ class MangaRepository(context: Context) {
         chapterDao.delete(chapter)
     }
 
+    /** يحذف الفصل من المكتبة ومن التخزين (مجلد الفصل المحمّل أو ملف HTML) */
+    suspend fun deleteChapterWithFiles(chapter: ChapterEntity) = withContext(Dispatchers.IO) {
+        val path: String? = chapter.filePath
+        chapterDao.delete(chapter)
+        if (!path.isNullOrBlank()) {
+            val file = File(path)
+            val dir = file.parentFile
+            if (file.name == "index.html" && dir != null && dir.name.startsWith("dl_")) {
+                dir.deleteRecursively()
+            } else {
+                file.delete()
+            }
+        }
+    }
+
     fun chapterFileExists(path: String?) = fileStorage.fileExists(path)
 
     // ───────────────────────── استيراد الفصول المحمّلة من الإنترنت ─────────────────────────
