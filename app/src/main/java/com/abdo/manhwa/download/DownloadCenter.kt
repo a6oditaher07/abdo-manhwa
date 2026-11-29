@@ -333,12 +333,12 @@ object DownloadCenter {
     }
 
     /** يضيف الفصول غير المحمّلة إلى الطابور بنفس ترتيبها (من الأقدم إلى الأحدث) */
-    fun downloadMissing(libraryTitle: String, info: SyncInfo) = enqueueChapters(libraryTitle, info, info.missing)
+    fun downloadMissing(libraryTitle: String, info: SyncInfo) = downloadChapters(libraryTitle, info, info.missing)
 
     /** يعيد تحميل الفصول الناقصة (صورها قليلة) فيحلّ المحمّل الجديد محلّ القديم */
-    fun redownloadSuspicious(libraryTitle: String, info: SyncInfo) = enqueueChapters(libraryTitle, info, info.suspicious)
+    fun redownloadSuspicious(libraryTitle: String, info: SyncInfo) = downloadChapters(libraryTitle, info, info.suspicious)
 
-    private fun enqueueChapters(libraryTitle: String, info: SyncInfo, chapters: List<ScanChapter>) {
+    fun downloadChapters(libraryTitle: String, info: SyncInfo, chapters: List<ScanChapter>) {
         if (!initialized || chapters.isEmpty()) return
         ensureService()
         enqueue(
