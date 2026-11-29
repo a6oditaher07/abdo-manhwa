@@ -7,7 +7,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
+import android.os.Message
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -96,6 +98,8 @@ fun BrowserScreen(onBack: () -> Unit) {
     var showMenu by remember { mutableStateOf(false) }
     var showHomeDialog by remember { mutableStateOf(homeUrl.isEmpty()) }
     var adBlock by remember { mutableStateOf(AdBlocker.load(context)) }
+    var popupBlock by remember { mutableStateOf(AdBlocker.popupEnabled) }
+    var showHosts by remember { mutableStateOf(false) }
 
     val tasks by DownloadCenter.tasks.collectAsState()
     val activeCount = tasks.count {
@@ -291,7 +295,7 @@ fun BrowserScreen(onBack: () -> Unit) {
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text(if (adBlock) "مانع الإعلانات: مفعّل" else "مانع الإعلانات: متوقف") },
+                                text = { Text((if (adBlock) "مانع الإعلانات: مفعّل" else "مانع الإعلانات: متوقف") + " (حُجب ${AdBlocker.blockedCount})") },
                                 leadingIcon = { Icon(Icons.Filled.Block, contentDescription = null) },
                                 trailingIcon = {
                                     Switch(checked = adBlock, onCheckedChange = null)
@@ -306,6 +310,29 @@ fun BrowserScreen(onBack: () -> Unit) {
                                         Toast.LENGTH_SHORT
                                     ).show()
                                     webView?.reload()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (popupBlock) "مانع النوافذ المنبثقة: مفعّل" else "مانع النوافذ المنبثقة: متوقف") },
+                                leadingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
+                                trailingIcon = { Switch(checked = popupBlock, onCheckedChange = null) },
+                                onClick = {
+                                    showMenu = false
+                                    popupBlock = !popupBlock
+                                    AdBlocker.setPopup(context, popupBlock)
+                                    Toast.makeText(
+                                        context,
+                                        if (popupBlock) "تم تفعيل مانع النوافذ المنبثقة" else "تم إيقاف مانع النوافذ المنبثقة",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("نطاقات الصفحة (حجب يدوي)") },
+                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                onClick = {
+                                    showMenu = false
+                                    showHosts = true
                                 }
                             )
                             DropdownMenuItem(
@@ -396,11 +423,58 @@ fun BrowserScreen(onBack: () -> Unit) {
                     settings.domStorageEnabled = true
                     settings.loadWithOverviewMode = true
                     settings.useWideViewPort = true
-                    settings.setSupportMultipleWindows(false)
+                    settings.setSupportMultipleWindows(true)
+                    settings.javaScriptCanOpenWindowsAutomatically = false
                     CookieManager.getInstance().setAcceptCookie(true)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
                     webChromeClient = object : WebChromeClient() {
+                        // نافذة جديدة (window.open / target=_blank): نفتح روابط نفس الموقع في الصفحة نفسها
+                        // ونحجب ما عداها (إعلانات منبثقة) عند تفعيل مانع النوافذ
+                        override fun onCreateWindow(
+                            view: WebView,
+                            isDialog: Boolean,
+                            isUserGesture: Boolean,
+                            resultMsg: Message
+                        ): Boolean {
+                            val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+                            val temp = WebView(view.context)
+                            var handled = false
+                            fun route(target: String?) {
+                                if (handled || target.isNullOrBlank() || target == "about:blank") return
+                                handled = true
+                                val host = try { Uri.parse(target).host } catch (e: Exception) { null }
+                                val block = AdBlocker.popupEnabled &&
+                                    (!isUserGesture || !AdBlocker.sameSite(target) || AdBlocker.isHostBlocked(host))
+                                if (block) {
+                                    AdBlocker.countPopup()
+                                    Toast.makeText(context, "تم حظر نافذة منبثقة", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    view.loadUrl(target)
+                                }
+                                view.post {
+                                    try {
+                                        temp.stopLoading()
+                                        temp.destroy()
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                            }
+                            temp.webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
+                                    route(request.url.toString())
+                                    return true
+                                }
+
+                                override fun onPageStarted(v: WebView, url: String?, favicon: Bitmap?) {
+                                    route(url)
+                                }
+                            }
+                            transport.webView = temp
+                            resultMsg.sendToTarget()
+                            return true
+                        }
+
                         override fun onProgressChanged(view: WebView, newProgress: Int) {
                             progress = newProgress
                         }
@@ -411,18 +485,31 @@ fun BrowserScreen(onBack: () -> Unit) {
                             request: WebResourceRequest
                         ): WebResourceResponse? {
                             // يُنفَّذ على خيط شبكة وليس الرئيسي: نقرأ AdBlocker.enabled فقط
-                            return if (!request.isForMainFrame && AdBlocker.isBlocked(request.url)) {
+                            return if (!request.isForMainFrame && AdBlocker.shouldBlockRequest(request.url)) {
                                 AdBlocker.emptyResponse()
                             } else super.shouldInterceptRequest(view, request)
                         }
 
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                            // منع التحويل التلقائي/النوافذ المنبثقة إلى نطاقات الإعلانات
-                            return AdBlocker.isBlocked(request.url)
+                            if (!request.isForMainFrame) return false
+                            // منع التحويل إلى نطاقات الإعلانات
+                            if (AdBlocker.isBlocked(request.url)) {
+                                AdBlocker.countPopup()
+                                return true
+                            }
+                            // منع التحويل التلقائي (بلا لمس منك) إلى موقع آخر بعد اكتمال تحميل الصفحة
+                            if (AdBlocker.popupEnabled && AdBlocker.pageSettled && !request.hasGesture() &&
+                                !AdBlocker.sameSite(request.url.toString())
+                            ) {
+                                AdBlocker.countPopup()
+                                return true
+                            }
+                            return false
                         }
 
                         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                             super.onPageStarted(view, url, favicon)
+                            AdBlocker.onPageStart(url)
                             scan = null
                             quick = null
                             if (url != null) urlText = url
@@ -430,6 +517,7 @@ fun BrowserScreen(onBack: () -> Unit) {
 
                         override fun onPageFinished(view: WebView, url: String?) {
                             super.onPageFinished(view, url)
+                            AdBlocker.onPageDone()
                             if (url != null) urlText = url
                             canGoBack = view.canGoBack()
                             if (AdBlocker.enabled) view.evaluateJavascript(AdBlocker.COSMETIC_JS, null)
@@ -444,6 +532,58 @@ fun BrowserScreen(onBack: () -> Unit) {
                     if (homeUrl.isNotEmpty()) loadUrl(homeUrl)
                 }
             }
+        )
+    }
+
+    if (showHosts) {
+        val hosts = remember { AdBlocker.seenHosts() }
+        AlertDialog(
+            onDismissRequest = { showHosts = false },
+            title = { Text("نطاقات خارجية في هذه الصفحة") },
+            text = {
+                if (hosts.isEmpty()) {
+                    Text("لا توجد نطاقات خارجية مسجّلة بعد. افتح صفحة أولاً ثم أعد المحاولة.")
+                } else {
+                    Column {
+                        Text(
+                            "فعّل المفتاح لحجب النطاق (اختر النطاقات التي تبدو إعلانات).",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
+                            items(hosts, key = { it.first }) { entry ->
+                                val host = entry.first
+                                val builtIn = AdBlocker.isBuiltIn(host)
+                                var blocked by remember { mutableStateOf(AdBlocker.isHostBlocked(host)) }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(host, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            "${entry.second} طلب" + if (builtIn) " · محجوب دائماً" else "",
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                    Switch(
+                                        checked = blocked,
+                                        enabled = !builtIn,
+                                        onCheckedChange = { on ->
+                                            blocked = on
+                                            AdBlocker.setCustomBlocked(context, host, on)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHosts = false; webView?.reload() }) { Text("تطبيق وإعادة تحميل") }
+            },
+            dismissButton = { TextButton(onClick = { showHosts = false }) { Text("إغلاق") } }
         )
     }
 
