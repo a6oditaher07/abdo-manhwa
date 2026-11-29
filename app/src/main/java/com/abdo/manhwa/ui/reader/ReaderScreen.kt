@@ -69,6 +69,13 @@ fun ReaderScreen(
     var chapterListData by remember { mutableStateOf<List<ChapterEntity>>(emptyList()) }
     var loadError by remember { mutableStateOf(false) }
 
+    // ───── إعدادات القراءة (تُحفظ وتُطبَّق مباشرة على الصفحة) ─────
+    remember { ReaderPrefs.init(context); true }
+    val readerSettings by ReaderPrefs.settings.collectAsState()
+    var showSettings by remember { mutableStateOf(false) }
+    var autoOn by remember { mutableStateOf(false) }
+    var pageText by remember { mutableStateOf("") }
+
     // ───── قفل أدوات التحكم: يخفي كل الأشرطة والأزرار ويمنع ظهورها باللمس العادي ─────
     var isLocked by remember { mutableStateOf(false) }
     var showUnlockHint by remember { mutableStateOf(false) }
@@ -208,6 +215,48 @@ fun ReaderScreen(
         }
     }
 
+    // ───── تطبيق إعدادات القراءة فور تغييرها ─────
+    LaunchedEffect(readerSettings) {
+        webViewRef?.evaluateJavascript(ReaderStyle.script(readerSettings), null)
+        if (autoOn) {
+            webViewRef?.evaluateJavascript(
+                "window.__abdoAuto && window.__abdoAuto(${ReaderStyle.AUTO_SPEEDS[readerSettings.autoScrollSpeed.coerceIn(0, 4)]});",
+                null
+            )
+        }
+    }
+
+    // ───── رقم الصفحة الحالية وحالة التمرير التلقائي (يتوقف عند لمس الشاشة) ─────
+    LaunchedEffect(webViewRef) {
+        while (true) {
+            webViewRef?.evaluateJavascript(
+                "(window.__abdoPage ? window.__abdoPage() : '') + '|' + (window.__abdoAutoOn ? window.__abdoAutoOn() : 0)"
+            ) { raw ->
+                val value = raw?.trim('"') ?: ""
+                val parts = value.split('|')
+                pageText = parts.getOrNull(0) ?: ""
+                autoOn = parts.getOrNull(1) == "1"
+            }
+            delay(700)
+        }
+    }
+
+    // ───── إخفاء الأدوات تلقائياً بعد المدة المختارة ─────
+    LaunchedEffect(state.controlsVisible, readerSettings.hideToolsSec, showSettings, isLocked) {
+        if (state.controlsVisible && !showSettings && !isDraggingSlider && readerSettings.hideToolsSec > 0) {
+            delay(readerSettings.hideToolsSec * 1000L)
+            viewModel.setControlsVisible(false)
+        }
+    }
+
+    fun toggleAutoScroll() {
+        val on = !autoOn
+        autoOn = on
+        val speed = if (on) ReaderStyle.AUTO_SPEEDS[readerSettings.autoScrollSpeed.coerceIn(0, 4)] else 0
+        webViewRef?.evaluateJavascript("window.__abdoAuto && window.__abdoAuto($speed);", null)
+        if (on) viewModel.setControlsVisible(false)
+    }
+
     // ───── حفظ دوري لآخر موضع قراءة (احتياط في حال توقّف التمرير قبل انقضاء مهلة الحفظ) ─────
     LaunchedEffect(Unit) {
         while (true) {
@@ -251,6 +300,8 @@ fun ReaderScreen(
                                     // فصل أُنهي سابقاً يُفتح من بدايته بدل نهايته
                                     val restore = if (start.scrollPercent >= 0.97f) 0f else start.scrollPercent
                                     view.evaluateJavascript(ReaderRuntime.SCRIPT, null)
+                                    view.evaluateJavascript(ReaderStyle.HELPERS, null)
+                                    view.evaluateJavascript(ReaderStyle.script(ReaderPrefs.settings.value), null)
                                     view.evaluateJavascript(
                                         "window.__abdoInit(${start.id}, ${JSONObject.quote(start.title)}, " +
                                             "$restore, ${JSONObject.quote(accentHex)});",
@@ -324,6 +375,10 @@ fun ReaderScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(state.manga?.title ?: "", color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                     Text(state.chapter?.title ?: "", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+                }
+                if (readerSettings.showClockBattery) {
+                    ReaderClockBattery()
+                    Spacer(modifier = Modifier.width(6.dp))
                 }
                 IconButton(onClick = {
                     viewModel.nextChapterId()?.let { goToChapter(it) }
@@ -442,10 +497,10 @@ fun ReaderScreen(
                         colors = SliderDefaults.colors(thumbColor = AccentPrimary, activeTrackColor = AccentPrimary)
                     )
                     Text(
-                        "${(sliderPercent * 100).toInt()}%",
-                        color = Color.White.copy(alpha = 0.7f),
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.width(40.dp)
+                        if (pageText.isNotEmpty()) "\u2066$pageText\u2069" else "${(sliderPercent * 100).toInt()}%",
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.width(56.dp)
                     )
                 }
 
@@ -469,12 +524,16 @@ fun ReaderScreen(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // صف الأيقونات: راحة العين، إبقاء الشاشة مضاءة، قفل الاتجاه، قفل أدوات التحكم
+                // صف الأيقونات: إعدادات القراءة، راحة العين، قفل الأدوات، تمرير تلقائي، قائمة الفصول
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(Icons.Filled.Tune, contentDescription = "إعدادات القراءة", tint = Color.White)
+                    }
+
                     IconButton(onClick = { viewModel.setEyeComfort(!eyeComfort) }) {
                         Icon(
                             Icons.Filled.Visibility,
@@ -483,27 +542,28 @@ fun ReaderScreen(
                         )
                     }
 
-                    IconButton(onClick = { viewModel.setKeepScreenOn(!keepScreenOn) }) {
-                        Icon(
-                            Icons.Filled.LightMode,
-                            contentDescription = "إبقاء الشاشة مضاءة",
-                            tint = if (keepScreenOn) AccentPrimary else Color.White.copy(alpha = 0.5f)
-                        )
-                    }
-
-                    IconButton(onClick = { viewModel.setOrientationLock((orientationLock + 1) % 3) }) {
-                        Icon(
-                            Icons.Filled.ScreenLockRotation,
-                            contentDescription = "قفل اتجاه الشاشة",
-                            tint = if (orientationLock != 0) AccentPrimary else Color.White
-                        )
-                    }
-
                     IconButton(onClick = {
                         isLocked = true
                         viewModel.setControlsVisible(false)
                     }) {
                         Icon(Icons.Filled.Lock, contentDescription = "قفل أدوات التحكم", tint = Color.White)
+                    }
+
+                    IconButton(onClick = { toggleAutoScroll() }) {
+                        Icon(
+                            if (autoOn) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = "تمرير تلقائي",
+                            tint = if (autoOn) AccentPrimary else Color.White
+                        )
+                    }
+
+                    IconButton(onClick = {
+                        scope.launch {
+                            chapterListData = viewModel.chaptersForQuickJump()
+                            showChapterList = true
+                        }
+                    }) {
+                        Icon(Icons.Filled.FormatListBulleted, contentDescription = "قائمة الفصول", tint = Color.White)
                     }
                 }
             }
@@ -527,6 +587,17 @@ fun ReaderScreen(
                 Text("اضغط مرة أخرى لإلغاء القفل", color = Color.White, style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+
+    if (showSettings) {
+        ReaderSettingsSheet(
+            settings = readerSettings,
+            orientationLock = orientationLock,
+            keepScreenOn = keepScreenOn,
+            onOrientation = { viewModel.setOrientationLock(it) },
+            onKeepScreenOn = { viewModel.setKeepScreenOn(it) },
+            onDismiss = { showSettings = false }
+        )
     }
 
     if (showChapterList) {
