@@ -16,10 +16,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.abdo.manhwa.data.local.entity.MangaEntity
-import com.abdo.manhwa.ui.common.AbdoBottomNavBar
-import com.abdo.manhwa.ui.common.BottomTab
+import com.abdo.manhwa.data.repository.MangaRepository
+import com.abdo.manhwa.ui.common.AbdoMainBar
+import com.abdo.manhwa.ui.common.ContinueReadingPopup
 import com.abdo.manhwa.ui.library.components.EmptyLibraryState
 import com.abdo.manhwa.ui.library.components.MangaCard
 import com.abdo.manhwa.ui.theme.BackgroundDark
@@ -38,13 +40,27 @@ fun LibraryScreen(
     var longPressedItem by remember { mutableStateOf<LibraryItemUi?>(null) }
     var confirmDeleteItem by remember { mutableStateOf<MangaEntity?>(null) }
     var syncItem by remember { mutableStateOf<MangaEntity?>(null) }
+    var showContinue by remember { mutableStateOf(false) }
+
+    // آخر مانهوا قُرئت (الأحدث وقتاً)
+    val lastRead = uiState.items.map { it.manga }
+        .filter { it.lastReadChapterId != null }
+        .maxByOrNull { it.lastReadAt }
+    val context = LocalContext.current
+    val repo = remember { MangaRepository(context) }
+    val lastChapterTitle by produceState<String?>(null, lastRead?.lastReadChapterId) {
+        value = lastRead?.lastReadChapterId?.let { repo.getChapter(it)?.title }
+    }
 
     Scaffold(
         containerColor = BackgroundDark,
         bottomBar = {
-            AbdoBottomNavBar(selected = BottomTab.Library, onSelect = { tab ->
-                if (tab == BottomTab.AddManga) onAddManga()
-            })
+            AbdoMainBar(
+                homeSelected = true,
+                onHome = {},
+                onSearch = onOpenBrowser,
+                onOrb = { showContinue = true }
+            )
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -52,6 +68,9 @@ fun LibraryScreen(
             TopAppBar(
                 title = { Text("مكتبتي", color = Color.White) },
                 actions = {
+                    IconButton(onClick = onAddManga) {
+                        Icon(Icons.Filled.PostAdd, contentDescription = "إضافة مانهوا", tint = Color.White)
+                    }
                     IconButton(onClick = onOpenBrowser) {
                         Icon(Icons.Filled.Language, contentDescription = "المتصفح وتحميل الفصول", tint = Color.White)
                     }
@@ -144,6 +163,20 @@ fun LibraryScreen(
                 )
             }
         }
+    }
+
+    if (showContinue) {
+        ContinueReadingPopup(
+            manga = lastRead,
+            chapterTitle = lastChapterTitle,
+            progress = lastRead?.lastReadScrollPercent ?: 0f,
+            onContinue = {
+                showContinue = false
+                val id = lastRead?.lastReadChapterId
+                if (lastRead != null && id != null) onContinueReading(lastRead.id, id)
+            },
+            onDismiss = { showContinue = false }
+        )
     }
 
     syncItem?.let { manga ->
