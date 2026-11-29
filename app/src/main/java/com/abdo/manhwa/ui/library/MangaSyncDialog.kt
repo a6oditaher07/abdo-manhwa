@@ -1,6 +1,9 @@
 package com.abdo.manhwa.ui.library
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
@@ -54,6 +57,14 @@ fun MangaSyncDialog(manga: MangaEntity, onDismiss: () -> Unit) {
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    fun copyReport() {
+        val text = DownloadCenter.report.value.ifBlank { "لا يوجد تقرير بعد" } +
+            "\nالمصدر: ${source.orEmpty()}\nالخطأ: $error"
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("abdo-sync", text))
+        Toast.makeText(context, "تم نسخ التقرير", Toast.LENGTH_SHORT).show()
+    }
+
     // الفحص يُلغى تلقائياً عند إغلاق النافذة (الصفحة المخفية تُنظَّف)
     LaunchedEffect(source, attempt) {
         val url = source ?: return@LaunchedEffect
@@ -106,6 +117,11 @@ fun MangaSyncDialog(manga: MangaEntity, onDismiss: () -> Unit) {
                         Text(error, color = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.height(8.dp))
                         source?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2) }
+                        Spacer(Modifier.height(8.dp))
+                        Row {
+                            TextButton(onClick = { phase = SyncPhase.AskUrl }) { Text("تغيير الرابط") }
+                            TextButton(onClick = { copyReport() }) { Text("نسخ التقرير") }
+                        }
                     }
 
                     SyncPhase.Result -> {
@@ -130,12 +146,33 @@ fun MangaSyncDialog(manga: MangaEntity, onDismiss: () -> Unit) {
                                         (if (failedNow > 0) " · فشل $failedNow" else ""),
                                     style = MaterialTheme.typography.bodySmall
                                 )
-                            } else if (r.missing.isEmpty()) {
+                            } else if (r.missing.isEmpty() && r.suspicious.isEmpty()) {
                                 Spacer(Modifier.height(12.dp))
                                 Text("كل الفصول محمّلة ✓", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                             }
+                            if (r.suspicious.isNotEmpty()) {
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    "فصول يبدو أنها ناقصة (صورها قليلة جداً): ${r.suspicious.size}",
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                Text(
+                                    r.suspicious.take(6).joinToString("، ") { it.title } +
+                                        if (r.suspicious.size > 6) "…" else "",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                if (activeNow == 0) {
+                                    TextButton(onClick = {
+                                        DownloadCenter.redownloadSuspicious(manga.title, r)
+                                        Toast.makeText(context, "بدأت إعادة تحميل ${r.suspicious.size} فصل", Toast.LENGTH_SHORT).show()
+                                    }) { Text("إعادة تحميل الفصول الناقصة") }
+                                }
+                            }
                             Spacer(Modifier.height(8.dp))
-                            TextButton(onClick = { phase = SyncPhase.AskUrl }) { Text("تغيير رابط المصدر") }
+                            Row {
+                                TextButton(onClick = { phase = SyncPhase.AskUrl }) { Text("تغيير رابط المصدر") }
+                                TextButton(onClick = { copyReport() }) { Text("نسخ التقرير") }
+                            }
                         }
                     }
                 }
