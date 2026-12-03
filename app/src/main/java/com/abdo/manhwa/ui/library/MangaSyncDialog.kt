@@ -52,6 +52,8 @@ fun MangaSyncDialog(manga: MangaEntity, onDismiss: () -> Unit) {
     var info by remember { mutableStateOf<SyncInfo?>(null) }
     var error by remember { mutableStateOf("") }
     var attempt by remember { mutableIntStateOf(0) }
+    // Selected chapters for multi-download
+    var selectedChapters by remember { mutableStateSetOf<String>() }
 
     val tasks by DownloadCenter.tasks.collectAsState()
     val key = normalizeTitleKey(manga.title)
@@ -176,6 +178,8 @@ fun MangaSyncDialog(manga: MangaEntity, onDismiss: () -> Unit) {
                                 LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
                                     items(r.missing, key = { it.url }) { ch ->
                                         val t = mine.firstOrNull { it.key == ch.url.substringBefore('#') }
+                                        // Track selection for multi-download
+                                        val isSelected = selectedChapters.contains(ch.url)
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically
@@ -186,10 +190,24 @@ fun MangaSyncDialog(manga: MangaEntity, onDismiss: () -> Unit) {
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            // Selection checkbox
+                                            val checkbox = Checkbox(
+                                                checked = isSelected,
+                                                onClick = {
+                                                    if (isSelected) {
+                                                        selectedChapters.remove(ch.url)
+                                                    } else {
+                                                        selectedChapters.add(ch.url)
+                                                    }
+                                                }
+                                            )
                                             when {
                                                 t == null -> IconButton(onClick = {
                                                     ensureNotificationPermission()
-                                                    DownloadCenter.downloadChapters(manga.title, r, listOf(ch))
+                                                    // If not selecting, download individually
+                                                    if (!isSelected) {
+                                                        DownloadCenter.downloadChapters(manga.title, r, listOf(ch))
+                                                    }
                                                 }) { Icon(Icons.Filled.Download, contentDescription = "تحميل") }
 
                                                 t.status == DlStatus.DONE ->
@@ -210,6 +228,20 @@ fun MangaSyncDialog(manga: MangaEntity, onDismiss: () -> Unit) {
                                         }
                                     }
                                 }
+                            }
+
+                            // Multi-download button for selected chapters
+                            if (selectedChapters.isNotEmpty()) {
+                                Spacer(Modifier.height(10.dp))
+                                TextButton(onClick = {
+                                    ensureNotificationPermission()
+                                    val selectedList = r.missing.filter { m -> selectedChapters.contains(m.url) }
+                                    if (selectedList.isNotEmpty()) {
+                                        DownloadCenter.downloadChapters(manga.title, r, selectedList)
+                                        selectedChapters.clear()
+                                        Toast.makeText(context, "بدأ تحميل ${selectedList.size} فصل محدد", Toast.LENGTH_SHORT).show()
+                                    }
+                                }) { Text("تحميل ${selectedChapters.size} فصل محدد") }
                             }
 
                             if (r.suspicious.isNotEmpty()) {
