@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.PostAdd
 import androidx.compose.material.icons.filled.Search
@@ -41,6 +42,8 @@ fun LibraryScreen(
     var confirmDeleteItem by remember { mutableStateOf<MangaEntity?>(null) }
     var syncItem by remember { mutableStateOf<MangaEntity?>(null) }
     var showContinue by remember { mutableStateOf(false) }
+    // Multi-select for batch delete
+    var selectedMangaIds by remember { mutableStateSet<Long>() }
 
     // آخر مانهوا قُرئت (الأحدث وقتاً)
     val lastRead = uiState.items.map { it.manga }
@@ -101,9 +104,18 @@ fun LibraryScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         items(uiState.items, key = { it.manga.id }) { item ->
+                            // Check if this manga is selected for batch operations
+                            val isSelected = selectedMangaIds.contains(item.manga.id)
                             MangaCard(
                                 item = item,
-                                onClick = { onOpenDetail(item.manga.id) },
+                                onClick = {
+                                    // Toggle selection on click
+                                    if (isSelected) {
+                                        selectedMangaIds.remove(item.manga.id)
+                                    } else {
+                                        selectedMangaIds.add(item.manga.id)
+                                    }
+                                },
                                 onContinueClick = {
                                     val chapterId = item.manga.lastReadChapterId
                                     if (chapterId != null) {
@@ -122,45 +134,91 @@ fun LibraryScreen(
     }
 
     longPressedItem?.let { item ->
-        ModalBottomSheet(onDismissRequest = { longPressedItem = null }) {
-            Column(modifier = Modifier.padding(bottom = 24.dp)) {
-                Text(
-                    item.manga.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(16.dp)
-                )
-                ListItem(
-                    headlineContent = { Text("تعديل") },
-                    leadingContent = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                    modifier = Modifier.clickableRow {
-                        onEditManga(item.manga.id)
-                        longPressedItem = null
+        // If we're in multi-select mode, show batch operations
+        if (selectedMangaIds.isNotEmpty()) {
+            ModalBottomSheet(onDismissRequest = { selectedMangaIds.clear(); longPressedItem = null }) {
+                Column(modifier = Modifier.padding(bottom = 24.dp)) {
+                    Text(
+                        "حدد ${selectedMangaIds.size} مانهاوا للحذف",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                    // List selected items
+                    if (selectedMangaIds.isNotEmpty()) {
+                        Text(
+                            selectedMangaIds.joinToString("، ") { id ->
+                                uiState.items.first { it.manga.id == id }?.manga.title ?: "مجهول"
+                            } ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
-                )
-                ListItem(
-                    headlineContent = { Text("إضافة فصول") },
-                    leadingContent = { Icon(Icons.Filled.PostAdd, contentDescription = null) },
-                    modifier = Modifier.clickableRow {
-                        onEditManga(item.manga.id)
-                        longPressedItem = null
-                    }
-                )
-                ListItem(
-                    headlineContent = { Text("تنزيل الفصول") },
-                    leadingContent = { Icon(Icons.Filled.CloudDownload, contentDescription = null) },
-                    modifier = Modifier.clickableRow {
-                        syncItem = item.manga
-                        longPressedItem = null
-                    }
-                )
-                ListItem(
-                    headlineContent = { Text("حذف المانهوا", color = MaterialTheme.colorScheme.error) },
-                    leadingContent = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                    modifier = Modifier.clickableRow {
-                        confirmDeleteItem = item.manga
-                        longPressedItem = null
-                    }
-                )
+                    Spacer(Modifier.height(12.dp))
+                    ListItem(
+                        headlineContent = { Text("حذف الكل المحدد") },
+                        leadingContent = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                        modifier = Modifier.clickableRow {
+                            // Delete all selected mangas
+                            selectedMangaIds.forEach { mangaId ->
+                                viewModel.deleteMangaById(mangaId)
+                            }
+                            selectedMangaIds.clear()
+                            longPressedItem = null
+                        }
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    ListItem(
+                        headlineContent = { Text("إلغاء") },
+                        leadingContent = { Icon(Icons.Filled.Check, contentDescription = null) },
+                        modifier = Modifier.clickableRow {
+                            selectedMangaIds.clear()
+                            longPressedItem = null
+                        }
+                    )
+                }
+            }
+        } else {
+            // Single item menu
+            ModalBottomSheet(onDismissRequest = { longPressedItem = null }) {
+                Column(modifier = Modifier.padding(bottom = 24.dp)) {
+                    Text(
+                        item.manga.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                    ListItem(
+                        headlineContent = { Text("تعديل") },
+                        leadingContent = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        modifier = Modifier.clickableRow {
+                            onEditManga(item.manga.id)
+                            longPressedItem = null
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("إضافة فصول") },
+                        leadingContent = { Icon(Icons.Filled.PostAdd, contentDescription = null) },
+                        modifier = Modifier.clickableRow {
+                            onEditManga(item.manga.id)
+                            longPressedItem = null
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("تنزيل الفصول") },
+                        leadingContent = { Icon(Icons.Filled.CloudDownload, contentDescription = null) },
+                        modifier = Modifier.clickableRow {
+                            syncItem = item.manga
+                            longPressedItem = null
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("حذف المانهوا", color = MaterialTheme.colorScheme.error) },
+                        leadingContent = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                        modifier = Modifier.clickableRow {
+                            confirmDeleteItem = item.manga
+                            longPressedItem = null
+                        }
+                    )
+                }
             }
         }
     }
