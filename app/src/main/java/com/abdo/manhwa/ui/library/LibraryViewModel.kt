@@ -48,6 +48,13 @@ class LibraryViewModel(private val repository: MangaRepository) : ViewModel() {
     fun deleteManga(manga: MangaEntity) {
         viewModelScope.launch { repository.deleteManga(manga) }
     }
+
+    fun deleteMangaById(mangaId: Long) {
+        viewModelScope.launch {
+            val manga = repository.getManga(mangaId)
+            manga?.let { repository.deleteManga(it) }
+        }
+    }
 }
 
 data class LibraryUiState(
