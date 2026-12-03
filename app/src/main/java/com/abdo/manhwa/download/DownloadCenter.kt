@@ -89,7 +89,7 @@ data class DlRequest(
     val mangaUrl: String? = null,
     /** روابط الصور إن كانت معروفة مسبقاً (من الصفحة المفتوحة)، فنتجاوز فحص الصفحة المخفية */
     val imageUrls: List<String>? = null
-)
+);
 
 /** حالة مهمة تحميل فصل واحد. المفتاح هو رابط صفحة الفصل. */
 data class DlTask(
@@ -288,7 +288,11 @@ object DownloadCenter {
         val full = collectAllPages(sourceUrl)
             ?: throw IOException("تعذّر قراءة صفحة المانهوا. تأكد من الرابط والاتصال ثم أعد المحاولة")
         val unique = LinkedHashMap<String, ScanChapter>()
-        full.chapters.forEach { unique.putIfAbsent(it.url.substringBefore('#'), it) }
+        full.chapters.forEach {
+            // Use chapter number (without fragment) as key for proper deduplication
+            val key = it.url.substringBefore('#').substringAfterLast('/')
+            unique.putIfAbsent(key, it)
+        }
         if (unique.isEmpty()) {
             throw IOException("لم أجد قائمة فصول في هذه الصفحة. استخدم رابط صفحة المانهوا نفسها وليس رابط فصل")
         }
@@ -335,8 +339,35 @@ object DownloadCenter {
     /** يضيف الفصول غير المحمّلة إلى الطابور بنفس ترتيبها (من الأقدم إلى الأحدث) */
     fun downloadMissing(libraryTitle: String, info: SyncInfo) = downloadChapters(libraryTitle, info, info.missing)
 
-    /** يعيد تحميل الفصول الناقصة (صورها قليلة) فيحلّ المحمّل الجديد محلّ القديم */
+    /** يعيد تحميل الفصول الناقصة (صورها قليلة) فيحلّ المحمّل الجديد محل' القديم */
     fun redownloadSuspicious(libraryTitle: String, info: SyncInfo) = downloadChapters(libraryTitle, info, info.suspicious)
+
+    /** يعيد تحميل جميع الفصول (المحمّلة والناقصة) لإعادة الفحص والتحميل من البداية */
+    fun reloadAllChapters(libraryTitle: String, info: SyncInfo) {
+        if (!initialized) return
+        ensureService()
+        // نزيل جميع المهام الحالية ونبدأ من الصفر
+        pauseAll()
+        _tasks.value = emptyList()
+        urlsCache.clear()
+        // نزيل الفصول القديمة من المكتبة لاستعادة تحميلها
+        val existing = repository.findMangaByTitle(libraryTitle)
+        if (existing != null) {
+            repository.deleteAllChapters(libraryTitle)
+        }
+        // أضف جميع فصول الموقع إلى الطابور
+        val allChapterNumbers = (1..info.total).map { it }
+        enqueue(allChapterNumbers.map { n ->
+            DlRequest(
+                mangaTitle = libraryTitle,
+                mangaDescription = info.description,
+                coverUrl = info.coverUrl,
+                chapterTitle = "${libraryTitle} Chapter ${pad(n)}",
+                chapterUrl = "${libraryTitle}_chapter_${pad(n)}",
+                mangaUrl = info.sourceUrl
+            )
+        })
+    }
 
     fun downloadChapters(libraryTitle: String, info: SyncInfo, chapters: List<ScanChapter>) {
         if (!initialized || chapters.isEmpty()) return
@@ -560,7 +591,7 @@ object DownloadCenter {
     // ───────────────────────── الصفحات المخفية (فحص الفصول والمانهوا) ─────────────────────────
 
     /**
-     * يفتح [url] في WebView مخفي، وبعد اكتمال التحميل بـ[startDelayMs] ينفّذ [script]
+     * يفتح [url] في WebView مخفي، بعد اكتمال التحميل بـ[startDelayMs] ينفّذ [script]
      * وينتظر أن يستدعي السكربت AbdoDl.result(json)، ثم يُعيد نص JSON.
      * إن كان التطبيق ظاهراً يُضاف المتصفح المخفي إلى النافذة (شبه شفاف ولا يلتقط اللمس)،
      * وإلا (التحميل في الخلفية) يعمل بلا نافذة بمقاس شاشة افتراضي.
@@ -781,9 +812,9 @@ object DownloadCenter {
                             if (existingImage(dir, index) == null) {
                                 downloadOne(url, dir, index, referer = key)
                             }
-                            val finishedCount = counter.incrementAndGet()
-                            update(key) { copy(done = finishedCount) }
                         }
+                        val finishedCount = counter.incrementAndGet()
+                        update(key) { copy(done = finishedCount) }
                     }
                 }.awaitAll()
             }
@@ -852,15 +883,6 @@ object DownloadCenter {
         throw IOException("فشل تحميل صورة ${index + 1}: ${lastError?.message}")
     }
 
-    private fun isValidImage(file: File?): Boolean {
-        if (file == null || !file.exists() || file.length() == 0L) return false
-        return if (file.extension.lowercase() in setOf("jpg", "png", "webp", "gif")) {
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, opts)
-            opts.outWidth > 0 && opts.outHeight > 0
-        } else true
-    }
-
     /** يتحقق أن كل صورة (1..N) موجودة وتُفتح، ويعيد تحميل التالف مرة واحدة، وإلا يفشل الفصل */
     private suspend fun verifyAndRepair(key: String, urls: List<String>, dir: File) {
         withContext(Dispatchers.IO) {
@@ -879,34 +901,13 @@ object DownloadCenter {
         }
     }
 
-    private fun metaContent(html: String, prop: String): String? {
-        val flags = setOf(RegexOption.IGNORE_CASE)
-        val first = Regex("<meta[^>]+(?:property|name)=[\"']$prop[\"'][^>]*content=[\"']([^\"']*)[\"']", flags)
-        val second = Regex("<meta[^>]+content=[\"']([^\"']*)[\"'][^>]*(?:property|name)=[\"']$prop[\"']", flags)
-        val raw = first.find(html)?.groupValues?.get(1) ?: second.find(html)?.groupValues?.get(1)
-        return raw?.replace("&amp;", "&")?.replace("&quot;", "\"")?.replace("&#039;", "'")
-            ?.replace("&#39;", "'")?.trim()?.ifBlank { null }
-    }
-
-    /** يجلب غلاف المانهوا ونبذتها من وسوم og: في صفحتها. أي فشل يُعيد (null, null) بصمت. */
-    private suspend fun fetchMangaMeta(mangaUrl: String): Pair<String?, String?> = withContext(Dispatchers.IO) {
-        try {
-            val conn = openConnection(mangaUrl, mangaUrl)
-            conn.setRequestProperty("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
-            try {
-                if (conn.responseCode !in 200..299) return@withContext null to null
-                val html = conn.inputStream.bufferedReader().use { it.readText() }.take(400_000)
-                val image = metaContent(html, "og:image")?.let {
-                    try { URL(URL(mangaUrl), it).toString() } catch (e: Exception) { null }
-                }
-                val description = metaContent(html, "og:description") ?: metaContent(html, "description")
-                image to description?.take(800)
-            } finally {
-                conn.disconnect()
-            }
-        } catch (e: Exception) {
-            null to null
-        }
+    private fun isValidImage(file: File?): Boolean {
+        if (file == null || !file.exists() || file.length() == 0L) return false
+        return if (file.extension.lowercase() in setOf("jpg", "png", "webp", "gif")) {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, opts)
+            opts.outWidth > 0 && opts.outHeight > 0
+        } else true
     }
 
     // ───────────────────────── المرحلة 3: HTML والغلاف ─────────────────────────
