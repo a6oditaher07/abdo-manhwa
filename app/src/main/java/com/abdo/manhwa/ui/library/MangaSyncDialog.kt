@@ -4,7 +4,6 @@
                                 LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
                                     items(r.missing, key = { it.url }) { ch ->
                                         val t = mine.firstOrNull { it.key == ch.url.substringBefore('#') }
-                                        // Track selection for multi-download
                                         val isSelected = selectedChapters.contains(ch.url)
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -16,7 +15,6 @@
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            // Selection checkbox
                                             Checkbox(
                                                 checked = isSelected,
                                                 onCheckedChange = { checked ->
