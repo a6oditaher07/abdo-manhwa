@@ -47,7 +47,8 @@ fun MangaSyncDialog(manga: MangaEntity, onDismiss: () -> Unit) {
     var info by remember { mutableStateOf<SyncInfo?>(null) }
     var error by remember { mutableStateOf("") }
     var attempt by remember { mutableIntStateOf(0) }
-    var selectedChapters = remember { mutableStateSetOf<String>() }
+
+    val selectedChapters = remember { mutableStateListOf<String>() }
 
     val tasks by DownloadCenter.tasks.collectAsState()
     val key = normalizeTitleKey(manga.title)
@@ -98,7 +99,7 @@ fun MangaSyncDialog(manga: MangaEntity, onDismiss: () -> Unit) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 when (phase) {
                     SyncPhase.AskUrl -> {
-                        Text("لم أعثر على موقع هذه المانهوا. الصق رابط صفحة المانهوا نفسها وسأتذكره.")
+                        Text("لم أعثر على موقع هذه المانهوا. الصق رابط صفحة المانهوا نفسها (التي فيها قائمة الفصول) وسأتذكره.")
                         Spacer(Modifier.height(12.dp))
                         OutlinedTextField(
                             value = input,
@@ -114,12 +115,18 @@ fun MangaSyncDialog(manga: MangaEntity, onDismiss: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
                             Spacer(Modifier.width(14.dp))
-                            Text("جارٍ فحص الموقع وجمع الفصول…")
+                            Text("جارٍ فحص الموقع وجمع الفصول… قد يستغرق دقيقة")
+                        }
+                        source?.let {
+                            Spacer(Modifier.height(10.dp))
+                            Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2)
                         }
                     }
 
                     SyncPhase.Error -> {
                         Text(error, color = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.height(8.dp))
+                        source?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2) }
                         Spacer(Modifier.height(8.dp))
                         Row {
                             TextButton(onClick = { phase = SyncPhase.AskUrl }) { Text("تغيير الرابط") }
@@ -144,14 +151,24 @@ fun MangaSyncDialog(manga: MangaEntity, onDismiss: () -> Unit) {
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    "اكتمل $doneNow من ${mine.size}",
+                                    "اكتمل $doneNow من ${mine.size}" +
+                                        (if (activeNow > 0) " · جارٍ التحميل" else "") +
+                                        (if (failedNow > 0) " · فشل $failedNow" else ""),
                                     style = MaterialTheme.typography.bodySmall
                                 )
+                                if (failedNow > 0 && activeNow == 0) {
+                                    TextButton(onClick = {
+                                        mine.filter { it.status == DlStatus.FAILED }.forEach { DownloadCenter.resume(it.key) }
+                                    }) { Text("إعادة محاولة الفاشلة ($failedNow)") }
+                                }
+                            } else if (r.missing.isEmpty() && r.suspicious.isEmpty()) {
+                                Spacer(Modifier.height(12.dp))
+                                Text("كل الفصول محمّلة ✓", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                             }
 
                             if (r.missing.isNotEmpty()) {
                                 Spacer(Modifier.height(10.dp))
-                                Text("الفصول المتبقية:", style = MaterialTheme.typography.labelMedium)
+                                Text("الفصول المتبقية (اضغط للتحميل الفردي):", style = MaterialTheme.typography.labelMedium)
                                 LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
                                     items(r.missing, key = { it.url }) { ch ->
                                         val t = mine.firstOrNull { it.key == ch.url.substringBefore('#') }
@@ -169,14 +186,19 @@ fun MangaSyncDialog(manga: MangaEntity, onDismiss: () -> Unit) {
                                             Checkbox(
                                                 checked = isSelected,
                                                 onCheckedChange = { checked ->
-                                                    if (checked) selectedChapters.add(ch.url)
-                                                    else selectedChapters.remove(ch.url)
+                                                    if (checked) {
+                                                        if (!selectedChapters.contains(ch.url)) selectedChapters.add(ch.url)
+                                                    } else {
+                                                        selectedChapters.remove(ch.url)
+                                                    }
                                                 }
                                             )
                                             when {
                                                 t == null -> IconButton(onClick = {
                                                     ensureNotificationPermission()
-                                                    DownloadCenter.downloadChapters(manga.title, r, listOf(ch))
+                                                    if (!isSelected) {
+                                                        DownloadCenter.downloadChapters(manga.title, r, listOf(ch))
+                                                    }
                                                 }) { Icon(Icons.Filled.Download, contentDescription = "تحميل") }
 
                                                 t.status == DlStatus.DONE ->
@@ -186,7 +208,13 @@ fun MangaSyncDialog(manga: MangaEntity, onDismiss: () -> Unit) {
                                                     DownloadCenter.resume(t.key)
                                                 }) { Icon(Icons.Filled.Refresh, contentDescription = "إعادة", tint = MaterialTheme.colorScheme.error) }
 
-                                                else -> Text("…", style = MaterialTheme.typography.labelSmall)
+                                                t.status == DlStatus.PAUSED ->
+                                                    Text("متوقف", style = MaterialTheme.typography.labelSmall)
+
+                                                else -> Text(
+                                                    if (t.status == DlStatus.DOWNLOADING) "${(t.percent * 100).toInt()}%" else "…",
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
                                             }
                                         }
                                     }
@@ -197,18 +225,38 @@ fun MangaSyncDialog(manga: MangaEntity, onDismiss: () -> Unit) {
                                 Spacer(Modifier.height(10.dp))
                                 TextButton(onClick = {
                                     ensureNotificationPermission()
-                                    val selectedList = r.missing.filter { selectedChapters.contains(it.url) }
+                                    val selectedList = r.missing.filter { m -> selectedChapters.contains(m.url) }
                                     if (selectedList.isNotEmpty()) {
                                         DownloadCenter.downloadChapters(manga.title, r, selectedList)
                                         selectedChapters.clear()
-                                        Toast.makeText(context, "بدأ تحميل ${selectedList.size} فصل", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "بدأ تحميل ${selectedList.size} فصل محدد", Toast.LENGTH_SHORT).show()
                                     }
                                 }) { Text("تحميل ${selectedChapters.size} فصل محدد") }
                             }
 
+                            if (r.suspicious.isNotEmpty()) {
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    "فصول يبدو أنها ناقصة (صورها قليلة جداً): ${r.suspicious.size}",
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                Text(
+                                    r.suspicious.take(6).joinToString("، ") { it.title } +
+                                        if (r.suspicious.size > 6) "…" else "",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                if (activeNow == 0) {
+                                    TextButton(onClick = {
+                                        ensureNotificationPermission()
+                                        DownloadCenter.redownloadSuspicious(manga.title, r)
+                                        Toast.makeText(context, "بدأت إعادة تحميل ${r.suspicious.size} فصل", Toast.LENGTH_SHORT).show()
+                                    }) { Text("إعادة تحميل الفصول الناقصة") }
+                                }
+                            }
+
                             Spacer(Modifier.height(6.dp))
                             Row {
-                                TextButton(onClick = { phase = SyncPhase.AskUrl }) { Text("تغيير الرابط") }
+                                TextButton(onClick = { phase = SyncPhase.AskUrl }) { Text("تغيير رابط المصدر") }
                                 TextButton(onClick = { copyReport() }) { Text("نسخ التقرير") }
                             }
                         }
@@ -236,11 +284,12 @@ fun MangaSyncDialog(manga: MangaEntity, onDismiss: () -> Unit) {
                         TextButton(onClick = {
                             ensureNotificationPermission()
                             DownloadCenter.downloadChapters(manga.title, r, pending)
-                            Toast.makeText(context, "بدأ تحميل الكل (${pending.size})", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "بدأ تحميل ${pending.size} فصل بالترتيب", Toast.LENGTH_SHORT).show()
                         }) { Text("تحميل الكل (${pending.size})") }
                     }
                 }
-                else -> {}
+
+                SyncPhase.Checking -> {}
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } }
