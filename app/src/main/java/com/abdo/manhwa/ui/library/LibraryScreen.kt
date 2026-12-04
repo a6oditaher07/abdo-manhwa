@@ -42,8 +42,9 @@ fun LibraryScreen(
     var confirmDeleteItem by remember { mutableStateOf<MangaEntity?>(null) }
     var syncItem by remember { mutableStateOf<MangaEntity?>(null) }
     var showContinue by remember { mutableStateOf(false) }
+    
     // Multi-select for batch delete
-    var selectedMangaIds by remember { mutableStateSet<Long>() }
+    var selectedMangaIds = remember { mutableStateListOf<Long>() }
 
     // آخر مانهوا قُرئت (الأحدث وقتاً)
     val lastRead = uiState.items.map { it.manga }
@@ -104,12 +105,10 @@ fun LibraryScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         items(uiState.items, key = { it.manga.id }) { item ->
-                            // Check if this manga is selected for batch operations
                             val isSelected = selectedMangaIds.contains(item.manga.id)
                             MangaCard(
                                 item = item,
                                 onClick = {
-                                    // Toggle selection on click
                                     if (isSelected) {
                                         selectedMangaIds.remove(item.manga.id)
                                     } else {
@@ -134,7 +133,6 @@ fun LibraryScreen(
     }
 
     longPressedItem?.let { item ->
-        // If we're in multi-select mode, show batch operations
         if (selectedMangaIds.isNotEmpty()) {
             ModalBottomSheet(onDismissRequest = { selectedMangaIds.clear(); longPressedItem = null }) {
                 Column(modifier = Modifier.padding(bottom = 24.dp)) {
@@ -143,14 +141,14 @@ fun LibraryScreen(
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(16.dp)
                     )
-                    // List selected items
                     if (selectedMangaIds.isNotEmpty()) {
                         Text(
-                            selectedMangaIds.joinToString("، ") { id ->
-                                uiState.items.first { it.manga.id == id }?.manga.title ?: "مجهول"
-                            } ?: "",
+                            selectedMangaIds.mapNotNull { id ->
+                                uiState.items.firstOrNull { it.manga.id == id }?.manga?.title
+                            }.joinToString("، "),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     }
                     Spacer(Modifier.height(12.dp))
@@ -158,7 +156,6 @@ fun LibraryScreen(
                         headlineContent = { Text("حذف الكل المحدد") },
                         leadingContent = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                         modifier = Modifier.clickableRow {
-                            // Delete all selected mangas
                             selectedMangaIds.forEach { mangaId ->
                                 viewModel.deleteMangaById(mangaId)
                             }
@@ -168,7 +165,7 @@ fun LibraryScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     ListItem(
-                        headlineContent = { Text("إلغاء") },
+                        headlineContent = { Text("إلغاء التحديد") },
                         leadingContent = { Icon(Icons.Filled.Check, contentDescription = null) },
                         modifier = Modifier.clickableRow {
                             selectedMangaIds.clear()
@@ -178,7 +175,6 @@ fun LibraryScreen(
                 }
             }
         } else {
-            // Single item menu
             ModalBottomSheet(onDismissRequest = { longPressedItem = null }) {
                 Column(modifier = Modifier.padding(bottom = 24.dp)) {
                     Text(
