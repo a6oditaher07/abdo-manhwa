@@ -71,7 +71,11 @@ data class SyncInfo(
     val coverUrl: String?,
     val description: String,
     /** فصول موجودة في المكتبة لكن صورها قليلة جداً (تحميل ناقص أو خاطئ) وتحتاج إعادة تحميل */
-    val suspicious: List<ScanChapter> = emptyList()
+    val suspicious: List<ScanChapter> = emptyList(),
+    /** أرقام فصول صحيحة غائبة عن قائمة الموقع بين أصغر وأكبر رقم (قد تكون غير منشورة أو لم تُجمع كلها) */
+    val gaps: List<Int> = emptyList(),
+    /** كل فصول الموقع مرتبة (المحمّلة وغير المحمّلة) */
+    val all: List<ScanChapter> = emptyList()
 ) {
     val downloaded: Int get() = (total - missing.size).coerceAtLeast(0)
 }
@@ -89,7 +93,7 @@ data class DlRequest(
     val mangaUrl: String? = null,
     /** روابط الصور إن كانت معروفة مسبقاً (من الصفحة المفتوحة)، فنتجاوز فحص الصفحة المخفية */
     val imageUrls: List<String>? = null
-);
+)
 
 /** حالة مهمة تحميل فصل واحد. المفتاح هو رابط صفحة الفصل. */
 data class DlTask(
@@ -249,13 +253,16 @@ object DownloadCenter {
                     return@launch
                 }
                 val have = repository.downloadedChapterKeys(name)
-                val ordered = filterPlausibleChapters(
-                    chapters.values.withIndex()
-                        .sortedWith(compareBy<IndexedValue<ScanChapter>>({ chapterNumber(it.value.title) }, { it.index }))
-                        .map { it.value }
-                )
+                val haveNumbers = have.map { chapterNumber(it) }.filter { it != Double.MAX_VALUE }.toSet()
+                // نقِّ القائمة المدموجة من الفصول الدخيلة (أعمال أخرى في الشريط الجانبي) ثم رتّبها
+                val ordered = SeriesFilter.clean(chapters.values.toList()).withIndex()
+                    .sortedWith(compareBy<IndexedValue<ScanChapter>>({ chapterNumber(it.value.title) }, { it.index }))
+                    .map { it.value }
                 val requests = ordered
-                    .filter { normalizeTitleKey(it.title) !in have }
+                    .filter {
+                        val number = chapterNumber(it.title)
+                        normalizeTitleKey(it.title) !in have && (number == Double.MAX_VALUE || number !in haveNumbers)
+                    }
                     .map {
                         DlRequest(
                             mangaTitle = name,
@@ -266,12 +273,12 @@ object DownloadCenter {
                             mangaUrl = pageUrl
                         )
                     }
-                log("وُجد ${chapters.size} فصل، منها ${requests.size} غير موجود في المكتبة")
+                log("وُجد ${ordered.size} فصل (بعد التنقية)، منها ${requests.size} غير موجود في المكتبة")
                 if (requests.isEmpty()) {
-                    say("كل الفصول (${chapters.size}) موجودة في المكتبة")
+                    say("كل الفصول (${ordered.size}) موجودة في المكتبة")
                 } else {
                     enqueue(requests)
-                    say("بدأ تحميل ${requests.size} فصل من ${chapters.size}")
+                    say("بدأ تحميل ${requests.size} فصل من ${ordered.size}")
                 }
             } finally {
                 _collecting.value = null
@@ -290,19 +297,20 @@ object DownloadCenter {
         val full = collectAllPages(sourceUrl)
             ?: throw IOException("تعذّر قراءة صفحة المانهوا. تأكد من الرابط والاتصال ثم أعد المحاولة")
         val unique = LinkedHashMap<String, ScanChapter>()
-        full.chapters.forEach {
-            // Use chapter number (without fragment) as key for proper deduplication
-            val key = it.url.substringBefore('#').substringAfterLast('/')
-            unique.putIfAbsent(key, it)
-        }
+        full.chapters.forEach { unique.putIfAbsent(it.url.substringBefore('#'), it) }
         if (unique.isEmpty()) {
             throw IOException("لم أجد قائمة فصول في هذه الصفحة. استخدم رابط صفحة المانهوا نفسها وليس رابط فصل")
         }
-        val ordered = filterPlausibleChapters(
-            unique.values.withIndex()
-                .sortedWith(compareBy<IndexedValue<ScanChapter>>({ chapterNumber(it.value.title) }, { it.index }))
-                .map { it.value }
-        )
+        // إن ظهرت أرقام ناقصة في وسط القائمة فغالباً لم تُجمع كل صفحات الترقيم: نعيد الجمع مرة ثانية وندمج
+        if (missingNumbers(unique.values.toList()).isNotEmpty()) {
+            log("أرقام ناقصة في القائمة: إعادة جمع الصفحات للتأكد")
+            val again = try { collectAllPages(sourceUrl) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            again?.chapters?.forEach { unique.putIfAbsent(it.url.substringBefore('#'), it) }
+        }
+        val ordered = SeriesFilter.clean(unique.values.toList()).withIndex()
+            .sortedWith(compareBy<IndexedValue<ScanChapter>>({ chapterNumber(it.value.title) }, { it.index }))
+            .map { it.value }
+        val gaps = missingNumbers(ordered)
         val haveTitles = repository.downloadedChapterKeys(libraryTitle)
         val haveNumbers = haveTitles.map { chapterNumber(it) }.filter { it != Double.MAX_VALUE }.toSet()
         val missing = ordered.filter { c ->
@@ -336,19 +344,75 @@ object DownloadCenter {
             missing = missing,
             coverUrl = full.cover,
             description = full.description,
-            suspicious = suspicious
+            suspicious = suspicious,
+            gaps = gaps,
+            all = ordered
         )
     }
 
     /** يضيف الفصول غير المحمّلة إلى الطابور بنفس ترتيبها (من الأقدم إلى الأحدث) */
+    /** أرقام صحيحة غائبة بين أصغر وأكبر رقم فصل (تُهمل الحالة إن كانت الفجوات كثيرة جداً) */
+    private fun missingNumbers(chapters: List<ScanChapter>): List<Int> {
+        val nums = chapters.mapNotNull { SeriesFilter.numberOf(it.title) }
+        if (nums.size < 5 || nums.size * 10 < chapters.size * 8) return emptyList()
+        val have = nums.map { it.toInt() }.toSet()
+        val lo = have.minOrNull() ?: return emptyList()
+        val hi = have.maxOrNull() ?: return emptyList()
+        val holes = (lo..hi).filter { it !in have }
+        return if (holes.size > 40) emptyList() else holes
+    }
+
+    /** فجوات صغيرة في ترقيم أسماء الصور (… 016, 018 …) تعني أن صورة لم تُلتقط بعد */
+    private fun hasNumberingGaps(urls: List<String>): Boolean {
+        val rx = Regex("(\\d+)(?=\\.[A-Za-z0-9]{3,4}$)")
+        val nums = urls.map { u -> rx.find(u.substringBefore('?'))?.groupValues?.get(1)?.toIntOrNull() }
+        if (nums.size < 6 || nums.any { it == null }) return false
+        val sorted = nums.filterNotNull().distinct().sorted()
+        if (sorted.size < 6) return false
+        val span = sorted.last() - sorted.first() + 1
+        return span > sorted.size && span - sorted.size <= maxOf(3, sorted.size / 5)
+    }
+
     fun downloadMissing(libraryTitle: String, info: SyncInfo) = downloadChapters(libraryTitle, info, info.missing)
 
-    /** يعيد تحميل الفصول الناقصة (صورها قليلة) فيحلّ المحمّل الجديد محل' القديم */
-    fun redownloadSuspicious(libraryTitle: String, info: SyncInfo) = downloadChapters(libraryTitle, info, info.suspicious)
+    /** يعيد تحميل الفصول الناقصة (صورها قليلة) فيحلّ المحمّل الجديد محلّ القديم */
+    fun redownloadSuspicious(libraryTitle: String, info: SyncInfo) =
+        downloadChapters(libraryTitle, info, info.suspicious, fresh = true)
 
-    fun downloadChapters(libraryTitle: String, info: SyncInfo, chapters: List<ScanChapter>) {
+    /**
+     * يعيد تحميل فصول من المكتبة بأسمائها: يفحص موقع المانهوا ثم يطابق كل فصل بعنوانه أو رقمه
+     * ويحمّله من جديد (يحذف أي نسخة جزئية) فيحلّ محل النسخة الناقصة. يُعيد عدد الفصول التي وُجدت في الموقع.
+     */
+    suspend fun redownloadByTitles(libraryTitle: String, titles: List<String>): Int {
+        if (!initialized) throw IOException("التطبيق غير جاهز")
+        val source = SourceStore.get(appContext, libraryTitle)
+            ?: throw IOException("لا يوجد رابط مصدر لهذه المانهوا. افتح «تحميل الفصول» وأدخل رابط صفحتها مرة واحدة")
+        val info = checkManga(libraryTitle, source)
+        val site = ArrayList<ScanChapter>()
+        val seenUrls = HashSet<String>()
+        val all = info.all
+        for (t in titles) {
+            val k = normalizeTitleKey(t)
+            val n = chapterNumber(t)
+            val hit = all.firstOrNull { normalizeTitleKey(it.title) == k }
+                ?: all.firstOrNull { n != Double.MAX_VALUE && chapterNumber(it.title) == n }
+            if (hit != null && seenUrls.add(hit.url)) site.add(hit)
+        }
+        if (site.isNotEmpty()) downloadChapters(libraryTitle, info, site, fresh = true)
+        return site.size
+    }
+
+    fun downloadChapters(libraryTitle: String, info: SyncInfo, chapters: List<ScanChapter>, fresh: Boolean = false) {
         if (!initialized || chapters.isEmpty()) return
         ensureService()
+        if (fresh) {
+            // تحميل جديد كلياً: انسَ قائمة الصور القديمة وأي صور جزئية محفوظة مؤقتاً
+            chapters.forEach {
+                val key = it.url.substringBefore('#')
+                urlsCache.remove(key)
+                stagingDir(key).deleteRecursively()
+            }
+        }
         enqueue(
             chapters.map {
                 DlRequest(
@@ -409,83 +473,6 @@ object DownloadCenter {
     private fun chapterNumber(title: String): Double {
         val m = Regex("(\\d+(?:[.\\-]\\d+)?)").find(title) ?: return Double.MAX_VALUE
         return m.value.replace('-', '.').toDoubleOrNull() ?: Double.MAX_VALUE
-    }
-
-    /**
-     * يستبعد أرقام فصول "دخيلة" من نتيجة الفحص: رقماً وحيداً أكبر بكثير من بقية الفصول ومنفصلاً
-     * عنها بفجوة كبيرة (مثل ظهور فصل 124 ضمن مانهوا من 50 فصلاً فقط) — هذا غالباً رابط التُقط
-     * بالخطأ من الصفحة (عمل مشابه، قائمة "قد يعجبك أيضاً"...) وليس فصلاً حقيقياً من هذه المانهوا.
-     * [ordered] يجب أن تكون مرتبة تصاعدياً برقم الفصل (كما تُحسب بواسطة chapterNumber).
-     */
-    private fun filterPlausibleChapters(ordered: List<ScanChapter>): List<ScanChapter> {
-        if (ordered.size < 5) return ordered
-        val valid = ordered.map { chapterNumber(it.title) }.filter { it != Double.MAX_VALUE }
-        if (valid.size < 5) return ordered
-        val sorted = valid.sorted()
-        val median = sorted[sorted.size / 2]
-        var cutoff = sorted.last()
-        for (i in sorted.size - 1 downTo 1) {
-            val gap = sorted[i] - sorted[i - 1]
-            // قفزة كبيرة بعيدة عن الوسيط تعني أن ما بعدها رقم دخيل على الأغلب
-            if (sorted[i] > median * 2 + 10 && gap > (median * 0.5).coerceAtLeast(10.0)) {
-                cutoff = sorted[i - 1]
-            } else break
-        }
-        if (cutoff >= sorted.last()) return ordered
-        val dropped = ordered.filter { val n = chapterNumber(it.title); n != Double.MAX_VALUE && n > cutoff }
-        if (dropped.isNotEmpty()) {
-            log("تجاهل ${dropped.size} فصل برقم غير منطقي (مثل \"${dropped.first().title}\") يبدو أنه التُقط بالخطأ من الصفحة")
-        }
-        return ordered.filter { val n = chapterNumber(it.title); n == Double.MAX_VALUE || n <= cutoff }
-    }
-
-    /** يجلب غلاف ونبذة مانهوا من صفحتها عبر HTTP مباشرة (وسوم og:) عندما يتعذر فحصها بصفحة مخفية */
-    private suspend fun fetchMangaMeta(url: String): Pair<String?, String?> = withContext(Dispatchers.IO) {
-        try {
-            val conn = URL(url).openConnection() as HttpURLConnection
-            conn.connectTimeout = 15_000
-            conn.readTimeout = 20_000
-            conn.instanceFollowRedirects = true
-            conn.setRequestProperty("User-Agent", WebSettings.getDefaultUserAgent(appContext))
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                conn.disconnect()
-                return@withContext null to null
-            }
-            val html = conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
-            conn.disconnect()
-            val image = metaContent(html, "og:image")?.let { absoluteUrl(it, url) }
-            val description = metaContent(html, "og:description") ?: metaContent(html, "description")
-            image to description
-        } catch (e: Exception) {
-            log("فشل جلب بيانات الصفحة عبر HTTP: ${e.message}")
-            null to null
-        }
-    }
-
-    private fun metaContent(html: String, name: String): String? {
-        val patterns = listOf(
-            Regex("""<meta[^>]+(?:property|name)=["']${Regex.escape(name)}["'][^>]*content=["']([^"']*)["']""", RegexOption.IGNORE_CASE),
-            Regex("""<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["']${Regex.escape(name)}["']""", RegexOption.IGNORE_CASE)
-        )
-        for (p in patterns) {
-            val m = p.find(html)
-            if (m != null) {
-                val v = htmlUnescape(m.groupValues[1].trim())
-                if (v.isNotBlank()) return v
-            }
-        }
-        return null
-    }
-
-    private fun htmlUnescape(s: String): String = s
-        .replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
-        .replace("&lt;", "<").replace("&gt;", ">")
-
-    private fun absoluteUrl(url: String, base: String): String = try {
-        URL(URL(base), url).toString()
-    } catch (e: Exception) {
-        url
     }
 
     // ───────────────────────── الجدولة ─────────────────────────
@@ -575,6 +562,15 @@ object DownloadCenter {
         // أبقِ صور الفصل الفعلية فقط (تشترك في نفس المجلد على الخادم) واستبعد صور الإعلانات والأعمال المشابهة
         found = mainCluster(found)
 
+        // فجوة في ترقيم أسماء الصور تعني أن صورة لم تُلتقط بعد: أعد فحص الفصل مرة واحدة وخذ الأكمل
+        if (hasNumberingGaps(found)) {
+            log("فجوات في ترقيم الصور (${found.size} صورة): إعادة فحص الفصل")
+            update(key) { copy(status = DlStatus.EXTRACTING, error = null) }
+            val again = try { mainCluster(extractImageUrls(key)) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            if (again.size > found.size) found = again
+            fromHint = false
+        }
+
         // قارن بعدد الصور المعتاد في هذه المانهوا: العدد القليل جداً يعني أننا التقطنا صوراً خاطئة
         val typical = repository.typicalImageCount(task.mangaTitle)
         if (typical != null && typical >= 10 && found.size * 10 < typical * 4) {
@@ -645,7 +641,7 @@ object DownloadCenter {
     // ───────────────────────── الصفحات المخفية (فحص الفصول والمانهوا) ─────────────────────────
 
     /**
-     * يفتح [url] في WebView مخفي، بعد اكتمال التحميل بـ[startDelayMs] ينفّذ [script]
+     * يفتح [url] في WebView مخفي، وبعد اكتمال التحميل بـ[startDelayMs] ينفّذ [script]
      * وينتظر أن يستدعي السكربت AbdoDl.result(json)، ثم يُعيد نص JSON.
      * إن كان التطبيق ظاهراً يُضاف المتصفح المخفي إلى النافذة (شبه شفاف ولا يلتقط اللمس)،
      * وإلا (التحميل في الخلفية) يعمل بلا نافذة بمقاس شاشة افتراضي.
@@ -866,9 +862,9 @@ object DownloadCenter {
                             if (existingImage(dir, index) == null) {
                                 downloadOne(url, dir, index, referer = key)
                             }
+                            val finishedCount = counter.incrementAndGet()
+                            update(key) { copy(done = finishedCount) }
                         }
-                        val finishedCount = counter.incrementAndGet()
-                        update(key) { copy(done = finishedCount) }
                     }
                 }.awaitAll()
             }
@@ -912,29 +908,106 @@ object DownloadCenter {
             if (code !in 200..299) throw IOException("HTTP $code")
             val type = conn.contentType
             if (type != null && type.lowercase().startsWith("text/")) throw IOException("الموقع أعاد صفحة بدل صورة")
+            val expected = conn.contentLengthLong
+            val compressed = !conn.contentEncoding.isNullOrEmpty()
             conn.inputStream.use { input -> part.outputStream().use { out -> input.copyTo(out) } }
             if (part.length() == 0L) throw IOException("ملف فارغ")
+            if (expected > 0 && !compressed && part.length() != expected) {
+                throw IOException("الصورة وصلت ناقصة (${part.length()} من $expected بايت)")
+            }
             return extensionFor(type, url)
         } finally {
             conn.disconnect()
         }
     }
 
+    /** رابط الصورة الأصلية بأعلى دقة: يزيل لواحق المصغّرات (-300x450) ومعاملات تغيير الحجم إن وُجدت */
+    private fun highResVariant(url: String): String {
+        var u = url
+        u = u.replace(Regex("-\\d{2,4}x\\d{2,4}(?=\\.[A-Za-z0-9]{3,4}(?:\\?|$))"), "")
+        if (u.contains('?')) {
+            val base = u.substringBefore('?')
+            val kept = u.substringAfter('?').split('&').filter { q ->
+                val name = q.substringBefore('=').lowercase()
+                name !in setOf("w", "h", "width", "height", "resize", "fit", "quality", "q", "size", "thumb")
+            }
+            u = if (kept.isEmpty()) base else base + "?" + kept.joinToString("&")
+        }
+        return u
+    }
+
     private suspend fun downloadOne(url: String, dir: File, index: Int, referer: String) {
         var lastError: Exception? = null
-        for (attempt in 0 until 3) {
+        // نجرّب الرابط عالي الدقة أولاً ثم الأصلي كاحتياط
+        val candidates = listOf(highResVariant(url), url).distinct()
+        for (attempt in 0 until 4) {
             val part = File(dir, pad(index) + ".part")
-            try {
-                val ext = fetchTo(url, referer, part)
-                if (!part.renameTo(File(dir, pad(index) + "." + ext))) throw IOException("تعذّر حفظ الصورة")
-                return
-            } catch (e: IOException) {
-                lastError = e
-                part.delete()
-                delay(700L * (attempt + 1))
+            for (candidate in candidates) {
+                try {
+                    val ext = fetchTo(candidate, referer, part)
+                    if (!part.renameTo(File(dir, pad(index) + "." + ext))) throw IOException("تعذّر حفظ الصورة")
+                    return
+                } catch (e: IOException) {
+                    lastError = e
+                    part.delete()
+                }
             }
+            delay(700L * (attempt + 1))
         }
         throw IOException("فشل تحميل صورة ${index + 1}: ${lastError?.message}")
+    }
+
+    /** يتأكد أن ذيل الملف سليم (علامة نهاية JPEG/PNG/GIF وحجم WEBP) لكشف الصور المقطوعة */
+    private fun hasCompleteTail(file: File): Boolean {
+        return try {
+            val len = file.length()
+            if (len < 16) return false
+            java.io.RandomAccessFile(file, "r").use { raf ->
+                when (file.extension.lowercase()) {
+                    "jpg", "jpeg" -> {
+                        val n = minOf(256L, len).toInt()
+                        val buf = ByteArray(n)
+                        raf.seek(len - n); raf.readFully(buf)
+                        (0 until n - 1).any { buf[it] == 0xFF.toByte() && buf[it + 1] == 0xD9.toByte() }
+                    }
+                    "png" -> {
+                        val buf = ByteArray(12)
+                        raf.seek(len - 12); raf.readFully(buf)
+                        String(buf, Charsets.ISO_8859_1).contains("IEND")
+                    }
+                    "gif" -> {
+                        raf.seek(len - 1)
+                        raf.readByte() == 0x3B.toByte()
+                    }
+                    "webp" -> {
+                        val head = ByteArray(8)
+                        raf.seek(0); raf.readFully(head)
+                        val riffSize = (head[4].toLong() and 0xFF) or ((head[5].toLong() and 0xFF) shl 8) or
+                            ((head[6].toLong() and 0xFF) shl 16) or ((head[7].toLong() and 0xFF) shl 24)
+                        String(head, 0, 4, Charsets.ISO_8859_1) == "RIFF" && len >= riffSize + 8
+                    }
+                    else -> true
+                }
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun isValidImage(file: File?): Boolean {
+        if (file == null || !file.exists() || file.length() == 0L) return false
+        return if (file.extension.lowercase() in setOf("jpg", "png", "webp", "gif")) {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+            if (!hasCompleteTail(file)) return false
+            // فكّ ترميز مصغّر للتأكد أن البيانات سليمة (لا يستهلك ذاكرة كبيرة)
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = 8
+                inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+            }
+            BitmapFactory.decodeFile(file.absolutePath, opts) != null
+        } else true
     }
 
     /** يتحقق أن كل صورة (1..N) موجودة وتُفتح، ويعيد تحميل التالف مرة واحدة، وإلا يفشل الفصل */
@@ -955,13 +1028,34 @@ object DownloadCenter {
         }
     }
 
-    private fun isValidImage(file: File?): Boolean {
-        if (file == null || !file.exists() || file.length() == 0L) return false
-        return if (file.extension.lowercase() in setOf("jpg", "png", "webp", "gif")) {
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, opts)
-            opts.outWidth > 0 && opts.outHeight > 0
-        } else true
+    private fun metaContent(html: String, prop: String): String? {
+        val flags = setOf(RegexOption.IGNORE_CASE)
+        val first = Regex("<meta[^>]+(?:property|name)=[\"']$prop[\"'][^>]*content=[\"']([^\"']*)[\"']", flags)
+        val second = Regex("<meta[^>]+content=[\"']([^\"']*)[\"'][^>]*(?:property|name)=[\"']$prop[\"']", flags)
+        val raw = first.find(html)?.groupValues?.get(1) ?: second.find(html)?.groupValues?.get(1)
+        return raw?.replace("&amp;", "&")?.replace("&quot;", "\"")?.replace("&#039;", "'")
+            ?.replace("&#39;", "'")?.trim()?.ifBlank { null }
+    }
+
+    /** يجلب غلاف المانهوا ونبذتها من وسوم og: في صفحتها. أي فشل يُعيد (null, null) بصمت. */
+    private suspend fun fetchMangaMeta(mangaUrl: String): Pair<String?, String?> = withContext(Dispatchers.IO) {
+        try {
+            val conn = openConnection(mangaUrl, mangaUrl)
+            conn.setRequestProperty("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+            try {
+                if (conn.responseCode !in 200..299) return@withContext null to null
+                val html = conn.inputStream.bufferedReader().use { it.readText() }.take(400_000)
+                val image = metaContent(html, "og:image")?.let {
+                    try { URL(URL(mangaUrl), it).toString() } catch (e: Exception) { null }
+                }
+                val description = metaContent(html, "og:description") ?: metaContent(html, "description")
+                image to description?.take(800)
+            } finally {
+                conn.disconnect()
+            }
+        } catch (e: Exception) {
+            null to null
+        }
     }
 
     // ───────────────────────── المرحلة 3: HTML والغلاف ─────────────────────────
