@@ -249,9 +249,11 @@ object DownloadCenter {
                     return@launch
                 }
                 val have = repository.downloadedChapterKeys(name)
-                val ordered = chapters.values.withIndex()
-                    .sortedWith(compareBy<IndexedValue<ScanChapter>>({ chapterNumber(it.value.title) }, { it.index }))
-                    .map { it.value }
+                val ordered = filterPlausibleChapters(
+                    chapters.values.withIndex()
+                        .sortedWith(compareBy<IndexedValue<ScanChapter>>({ chapterNumber(it.value.title) }, { it.index }))
+                        .map { it.value }
+                )
                 val requests = ordered
                     .filter { normalizeTitleKey(it.title) !in have }
                     .map {
@@ -296,9 +298,11 @@ object DownloadCenter {
         if (unique.isEmpty()) {
             throw IOException("لم أجد قائمة فصول في هذه الصفحة. استخدم رابط صفحة المانهوا نفسها وليس رابط فصل")
         }
-        val ordered = unique.values.withIndex()
-            .sortedWith(compareBy<IndexedValue<ScanChapter>>({ chapterNumber(it.value.title) }, { it.index }))
-            .map { it.value }
+        val ordered = filterPlausibleChapters(
+            unique.values.withIndex()
+                .sortedWith(compareBy<IndexedValue<ScanChapter>>({ chapterNumber(it.value.title) }, { it.index }))
+                .map { it.value }
+        )
         val haveTitles = repository.downloadedChapterKeys(libraryTitle)
         val haveNumbers = haveTitles.map { chapterNumber(it) }.filter { it != Double.MAX_VALUE }.toSet()
         val missing = ordered.filter { c ->
@@ -341,33 +345,6 @@ object DownloadCenter {
 
     /** يعيد تحميل الفصول الناقصة (صورها قليلة) فيحلّ المحمّل الجديد محل' القديم */
     fun redownloadSuspicious(libraryTitle: String, info: SyncInfo) = downloadChapters(libraryTitle, info, info.suspicious)
-
-    /** يعيد تحميل جميع الفصول (المحمّلة والناقصة) لإعادة الفحص والتحميل من البداية */
-    fun reloadAllChapters(libraryTitle: String, info: SyncInfo) {
-        if (!initialized) return
-        ensureService()
-        // نزيل جميع المهام الحالية ونبدأ من الصفر
-        pauseAll()
-        _tasks.value = emptyList()
-        urlsCache.clear()
-        // نزيل الفصول القديمة من المكتبة لاستعادة تحميلها
-        val existing = repository.findMangaByTitle(libraryTitle)
-        if (existing != null) {
-            repository.deleteAllChapters(libraryTitle)
-        }
-        // أضف جميع فصول الموقع إلى الطابور
-        val allChapterNumbers = (1..info.total).map { it }
-        enqueue(allChapterNumbers.map { n ->
-            DlRequest(
-                mangaTitle = libraryTitle,
-                mangaDescription = info.description,
-                coverUrl = info.coverUrl,
-                chapterTitle = "${libraryTitle} Chapter ${pad(n)}",
-                chapterUrl = "${libraryTitle}_chapter_${pad(n)}",
-                mangaUrl = info.sourceUrl
-            )
-        })
-    }
 
     fun downloadChapters(libraryTitle: String, info: SyncInfo, chapters: List<ScanChapter>) {
         if (!initialized || chapters.isEmpty()) return
@@ -432,6 +409,83 @@ object DownloadCenter {
     private fun chapterNumber(title: String): Double {
         val m = Regex("(\\d+(?:[.\\-]\\d+)?)").find(title) ?: return Double.MAX_VALUE
         return m.value.replace('-', '.').toDoubleOrNull() ?: Double.MAX_VALUE
+    }
+
+    /**
+     * يستبعد أرقام فصول "دخيلة" من نتيجة الفحص: رقماً وحيداً أكبر بكثير من بقية الفصول ومنفصلاً
+     * عنها بفجوة كبيرة (مثل ظهور فصل 124 ضمن مانهوا من 50 فصلاً فقط) — هذا غالباً رابط التُقط
+     * بالخطأ من الصفحة (عمل مشابه، قائمة "قد يعجبك أيضاً"...) وليس فصلاً حقيقياً من هذه المانهوا.
+     * [ordered] يجب أن تكون مرتبة تصاعدياً برقم الفصل (كما تُحسب بواسطة chapterNumber).
+     */
+    private fun filterPlausibleChapters(ordered: List<ScanChapter>): List<ScanChapter> {
+        if (ordered.size < 5) return ordered
+        val valid = ordered.map { chapterNumber(it.title) }.filter { it != Double.MAX_VALUE }
+        if (valid.size < 5) return ordered
+        val sorted = valid.sorted()
+        val median = sorted[sorted.size / 2]
+        var cutoff = sorted.last()
+        for (i in sorted.size - 1 downTo 1) {
+            val gap = sorted[i] - sorted[i - 1]
+            // قفزة كبيرة بعيدة عن الوسيط تعني أن ما بعدها رقم دخيل على الأغلب
+            if (sorted[i] > median * 2 + 10 && gap > (median * 0.5).coerceAtLeast(10.0)) {
+                cutoff = sorted[i - 1]
+            } else break
+        }
+        if (cutoff >= sorted.last()) return ordered
+        val dropped = ordered.filter { val n = chapterNumber(it.title); n != Double.MAX_VALUE && n > cutoff }
+        if (dropped.isNotEmpty()) {
+            log("تجاهل ${dropped.size} فصل برقم غير منطقي (مثل \"${dropped.first().title}\") يبدو أنه التُقط بالخطأ من الصفحة")
+        }
+        return ordered.filter { val n = chapterNumber(it.title); n == Double.MAX_VALUE || n <= cutoff }
+    }
+
+    /** يجلب غلاف ونبذة مانهوا من صفحتها عبر HTTP مباشرة (وسوم og:) عندما يتعذر فحصها بصفحة مخفية */
+    private suspend fun fetchMangaMeta(url: String): Pair<String?, String?> = withContext(Dispatchers.IO) {
+        try {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 20_000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", WebSettings.getDefaultUserAgent(appContext))
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                conn.disconnect()
+                return@withContext null to null
+            }
+            val html = conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+            conn.disconnect()
+            val image = metaContent(html, "og:image")?.let { absoluteUrl(it, url) }
+            val description = metaContent(html, "og:description") ?: metaContent(html, "description")
+            image to description
+        } catch (e: Exception) {
+            log("فشل جلب بيانات الصفحة عبر HTTP: ${e.message}")
+            null to null
+        }
+    }
+
+    private fun metaContent(html: String, name: String): String? {
+        val patterns = listOf(
+            Regex("""<meta[^>]+(?:property|name)=["']${Regex.escape(name)}["'][^>]*content=["']([^"']*)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["']${Regex.escape(name)}["']""", RegexOption.IGNORE_CASE)
+        )
+        for (p in patterns) {
+            val m = p.find(html)
+            if (m != null) {
+                val v = htmlUnescape(m.groupValues[1].trim())
+                if (v.isNotBlank()) return v
+            }
+        }
+        return null
+    }
+
+    private fun htmlUnescape(s: String): String = s
+        .replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
+        .replace("&lt;", "<").replace("&gt;", ">")
+
+    private fun absoluteUrl(url: String, base: String): String = try {
+        URL(URL(base), url).toString()
+    } catch (e: Exception) {
+        url
     }
 
     // ───────────────────────── الجدولة ─────────────────────────
