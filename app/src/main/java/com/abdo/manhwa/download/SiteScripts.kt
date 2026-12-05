@@ -9,6 +9,68 @@ import org.json.JSONTokener
 /** فصل مكتشف في صفحة المانهوا */
 data class ScanChapter(val title: String, val url: String)
 
+/**
+ * يستبعد الفصول الدخيلة التي تظهر في صفحة المانهوا لكنها ليست منها
+ * (فصول أعمال أخرى في الشريط الجانبي أو «آخر التحديثات»):
+ *  1) بكلمات اسم المانهوا في الرابط: تُبقي فقط الروابط التي تحوي كلمات الاسم المشتركة بين معظم الفصول.
+ *  2) برقم الفصل: فصل رقمه بعيد جداً (أكثر من 30) عن كل بقية الأرقام يُستبعد.
+ */
+object SeriesFilter {
+    private val STOP = setOf(
+        "chapter", "chap", "ch", "episode", "ep", "read", "manga", "manhwa", "manhua", "webtoon", "webtoons",
+        "series", "title", "comic", "comics", "view", "final", "end", "new", "raw", "season",
+        "الفصل", "فصل", "الحلقة", "حلقة", "مانهوا", "مانجا", "قراءة"
+    )
+
+    private fun tokens(url: String): Set<String> {
+        val path = try {
+            java.net.URI(url).rawPath ?: ""
+        } catch (e: Exception) {
+            url.substringAfter("://").substringAfter('/')
+        }
+        val decoded = try { java.net.URLDecoder.decode(path, "UTF-8") } catch (e: Exception) { path }
+        return decoded.lowercase()
+            .split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length >= 2 && it.any { c -> c.isLetter() } && it !in STOP }
+            .toSet()
+    }
+
+    fun numberOf(title: String): Double? =
+        Regex("(\\d+(?:\\.\\d+)?)").findAll(title).lastOrNull()?.value?.toDoubleOrNull()
+
+    private fun bySlug(chapters: List<ScanChapter>): List<ScanChapter> {
+        if (chapters.size < 4) return chapters
+        val toks = chapters.map { tokens(it.url) }
+        val freq = HashMap<String, Int>()
+        toks.forEach { set -> set.forEach { freq[it] = (freq[it] ?: 0) + 1 } }
+        val need = (chapters.size * 0.6).toInt().coerceAtLeast(2)
+        val base = freq.filter { it.value >= need }.keys
+        if (base.isEmpty()) return chapters
+        val required = kotlin.math.ceil(base.size * 0.8).toInt()
+        val kept = chapters.filterIndexed { i, _ -> toks[i].count { it in base } >= required }
+        return if (kept.size * 2 >= chapters.size) kept else chapters
+    }
+
+    private fun byNumber(chapters: List<ScanChapter>): List<ScanChapter> {
+        if (chapters.size < 6) return chapters
+        val nums = chapters.map { numberOf(it.title) }
+        if (nums.count { it != null } < 6) return chapters
+        return chapters.filterIndexed { i, _ ->
+            val n = nums[i] ?: return@filterIndexed true
+            var nearest = Double.MAX_VALUE
+            for (j in nums.indices) {
+                if (j == i) continue
+                val o = nums[j] ?: continue
+                val d = kotlin.math.abs(o - n)
+                if (d < nearest) nearest = d
+            }
+            nearest <= 30.0
+        }
+    }
+
+    fun clean(chapters: List<ScanChapter>): List<ScanChapter> = byNumber(bySlug(chapters))
+}
+
 /** نتيجة فحص صفحة مانهوا: الاسم والغلاف والنبذة وقائمة الفصول */
 data class ScanResult(
     val url: String,
@@ -38,10 +100,10 @@ data class ScanResult(
             return try {
                 val o = JSONObject(json)
                 val arr = o.getJSONArray("chapters")
-                val chapters = (0 until arr.length()).map {
+                val chapters = SeriesFilter.clean((0 until arr.length()).map {
                     val c = arr.getJSONObject(it)
                     ScanChapter(c.getString("t"), c.getString("u"))
-                }
+                })
                 val pages = o.optJSONArray("pageUrls")
                 ScanResult(
                     url = o.optString("url"),
@@ -588,10 +650,25 @@ object SiteScripts {
     var c = (typeof el.className === 'string' && el.className) ? ('.' + el.className.trim().split(/\s+/).slice(0, 3).join('.')) : '';
     return el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + c;
   }
+  function bestSrcset(ss) {
+    var bestU = '', bw = -1;
+    ss.split(',').forEach(function (part) {
+      var p = part.trim().split(/\s+/);
+      if (!p[0]) return;
+      var w = 0;
+      if (p[1]) {
+        var m = /^(\d+(?:\.\d+)?)(w|x)$/i.exec(p[1]);
+        if (m) w = parseFloat(m[1]) * (m[2].toLowerCase() === 'x' ? 1000 : 1);
+      }
+      if (w > bw) { bw = w; bestU = p[0]; }
+    });
+    return bestU;
+  }
   function urlOf(im) {
     var u = im.getAttribute('data-src') || im.getAttribute('data-lazy-src') || im.getAttribute('data-original') || im.getAttribute('data-url') || '';
+    var ss = im.getAttribute('data-srcset') || im.getAttribute('srcset') || '';
+    if (!u && ss) u = bestSrcset(ss);
     if (!u) u = im.currentSrc || im.getAttribute('src') || '';
-    if (!u) { var ss = im.getAttribute('srcset') || ''; if (ss) u = ss.split(',').pop().trim().split(' ')[0]; }
     if (!u || /^data:/i.test(u) || /^blob:/i.test(u)) return '';
     return abs(u);
   }
@@ -652,9 +729,20 @@ object SiteScripts {
     window.scrollBy(0, Math.max(400, Math.floor(window.innerHeight * 0.9)));
     var root = document.scrollingElement || document.documentElement;
     var atBottom = (window.innerHeight + root.scrollTop) >= (root.scrollHeight - 4);
-    var cnt = best().urls.length;
-    if (cnt === last) stable++; else { stable = 0; last = cnt; }
-    if ((atBottom && stable >= 8) || ticks > 240) { clearInterval(timer); finish(); }
+    var rr = best();
+    var cnt = rr.urls.length;
+    var empties = 0;
+    if (rr.box) {
+      var allImgs = rr.box.querySelectorAll('img');
+      for (var q = 0; q < allImgs.length; q++) {
+        var imq = allImgs[q];
+        if (imq.naturalWidth > 0 && imq.naturalWidth < 200) continue;
+        if (!urlOf(imq)) empties++;
+      }
+    }
+    if (cnt === last && empties === 0) stable++; else { stable = 0; last = cnt; }
+    if (empties > 0 && atBottom && ticks % 6 === 0) window.scrollBy(0, -Math.floor(window.innerHeight * 0.8));
+    if ((atBottom && stable >= 10) || ticks > 320) { clearInterval(timer); finish(); }
   }, 250);
 })();
 """
@@ -670,10 +758,25 @@ object SiteScripts {
     var c = (typeof el.className === 'string' && el.className) ? ('.' + el.className.trim().split(/\s+/).slice(0, 3).join('.')) : '';
     return el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + c;
   }
+  function bestSrcset(ss) {
+    var bestU = '', bw = -1;
+    ss.split(',').forEach(function (part) {
+      var p = part.trim().split(/\s+/);
+      if (!p[0]) return;
+      var w = 0;
+      if (p[1]) {
+        var m = /^(\d+(?:\.\d+)?)(w|x)$/i.exec(p[1]);
+        if (m) w = parseFloat(m[1]) * (m[2].toLowerCase() === 'x' ? 1000 : 1);
+      }
+      if (w > bw) { bw = w; bestU = p[0]; }
+    });
+    return bestU;
+  }
   function urlOf(im) {
     var u = im.getAttribute('data-src') || im.getAttribute('data-lazy-src') || im.getAttribute('data-original') || im.getAttribute('data-url') || '';
+    var ss = im.getAttribute('data-srcset') || im.getAttribute('srcset') || '';
+    if (!u && ss) u = bestSrcset(ss);
     if (!u) u = im.currentSrc || im.getAttribute('src') || '';
-    if (!u) { var ss = im.getAttribute('srcset') || ''; if (ss) u = ss.split(',').pop().trim().split(' ')[0]; }
     if (!u || /^data:/i.test(u) || /^blob:/i.test(u)) return '';
     return abs(u);
   }
