@@ -22,7 +22,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.abdo.manhwa.data.local.entity.ChapterEntity
+import android.widget.Toast
 import com.abdo.manhwa.data.repository.MangaRepository
+import com.abdo.manhwa.download.DownloadCenter
 import com.abdo.manhwa.ui.library.MangaSyncDialog
 import com.abdo.manhwa.util.ChapterStars
 import kotlinx.coroutines.launch
@@ -51,20 +53,30 @@ fun DetailScreen(
     var syncOpen by remember { mutableStateOf(false) }
     var menuChapter by remember { mutableStateOf<ChapterEntity?>(null) }
     var deleteChapter by remember { mutableStateOf<ChapterEntity?>(null) }
+    // التحديد المتعدد
+    val selected = remember { mutableStateListOf<Long>() }
+    val selectionMode = selected.isNotEmpty()
+    var confirmDeleteSelected by remember { mutableStateOf(false) }
+    var busyRedownload by remember { mutableStateOf(false) }
 
-    // ───── تحديد متعدد لحذف عدة فصول دفعة واحدة ─────
-    var selectionMode by remember { mutableStateOf(false) }
-    val selectedChapterIds = remember { mutableStateListOf<Long>() }
-    var confirmBulkDelete by remember { mutableStateOf(false) }
-
-    fun exitSelection() {
-        selectionMode = false
-        selectedChapterIds.clear()
-    }
-
-    fun toggleSelected(id: Long) {
-        if (selectedChapterIds.contains(id)) selectedChapterIds.remove(id) else selectedChapterIds.add(id)
-        if (selectedChapterIds.isEmpty()) selectionMode = false
+    fun redownload(chapters: List<ChapterEntity>) {
+        val m = state.manga ?: return
+        if (chapters.isEmpty() || busyRedownload) return
+        busyRedownload = true
+        Toast.makeText(context, "جارٍ فحص الموقع لإعادة تحميل ${chapters.size} فصل… قد يستغرق دقيقة", Toast.LENGTH_LONG).show()
+        scope.launch {
+            try {
+                val n = DownloadCenter.redownloadByTitles(m.title, chapters.map { it.title })
+                val msg = if (n == 0) "لم أجد هذه الفصول في موقع المصدر" else "بدأت إعادة تحميل $n فصل (يظهر التقدم في الإشعار)"
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(context, e.message ?: "تعذّرت إعادة التحميل", Toast.LENGTH_LONG).show()
+            } finally {
+                busyRedownload = false
+            }
+        }
     }
 
     LaunchedEffect(state.isDeleted) {
@@ -77,35 +89,33 @@ fun DetailScreen(
         containerColor = BackgroundDark,
         topBar = {
             TopAppBar(
-                title = {
-                    Text(if (selectionMode) "تم تحديد ${selectedChapterIds.size}" else (manga?.title ?: ""))
-                },
+                title = { Text(if (selectionMode) "${selected.size} محدد" else (manga?.title ?: "")) },
                 navigationIcon = {
-                    IconButton(onClick = { if (selectionMode) exitSelection() else onBack() }) {
-                        Icon(
-                            if (selectionMode) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = if (selectionMode) "إلغاء التحديد" else "رجوع"
-                        )
+                    IconButton(onClick = { if (selectionMode) selected.clear() else onBack() }) {
+                        if (selectionMode) Icon(Icons.Filled.Close, contentDescription = "إلغاء التحديد")
+                        else Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
                     }
                 },
                 actions = {
                     if (selectionMode) {
-                        IconButton(
-                            onClick = { confirmBulkDelete = true },
-                            enabled = selectedChapterIds.isNotEmpty()
-                        ) {
+                        IconButton(onClick = {
+                            selected.clear()
+                            selected.addAll(state.chapters.map { it.id })
+                        }) { Icon(Icons.Filled.SelectAll, contentDescription = "تحديد الكل") }
+                        IconButton(onClick = {
+                            redownload(state.chapters.filter { it.id in selected })
+                            selected.clear()
+                        }) { Icon(Icons.Filled.Refresh, contentDescription = "إعادة تحميل المحدد") }
+                        IconButton(onClick = { confirmDeleteSelected = true }) {
                             Icon(Icons.Filled.Delete, contentDescription = "حذف المحدد", tint = MaterialTheme.colorScheme.error)
                         }
-                    } else {
-                        IconButton(onClick = { selectionMode = true }) {
-                            Icon(Icons.Filled.List, contentDescription = "تحديد عدة فصول للحذف")
-                        }
-                        IconButton(onClick = onEdit) {
-                            Icon(Icons.Filled.Edit, contentDescription = "تعديل")
-                        }
-                        IconButton(onClick = { confirmDelete = true }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
-                        }
+                        return@TopAppBar
+                    }
+                    IconButton(onClick = onEdit) {
+                        Icon(Icons.Filled.Edit, contentDescription = "تعديل")
+                    }
+                    IconButton(onClick = { confirmDelete = true }) {
+                        Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = BackgroundDark)
@@ -202,16 +212,16 @@ fun DetailScreen(
                     chapter = chapter,
                     starred = stars.contains(chapter.id),
                     selectionMode = selectionMode,
-                    isSelected = selectedChapterIds.contains(chapter.id),
+                    selected = chapter.id in selected,
                     onClick = {
-                        if (selectionMode) toggleSelected(chapter.id) else onOpenChapter(chapter.id)
+                        if (selectionMode) {
+                            if (chapter.id in selected) selected.remove(chapter.id) else selected.add(chapter.id)
+                        } else onOpenChapter(chapter.id)
                     },
                     onLongClick = {
                         if (selectionMode) {
-                            toggleSelected(chapter.id)
-                        } else {
-                            menuChapter = chapter
-                        }
+                            if (chapter.id in selected) selected.remove(chapter.id) else selected.add(chapter.id)
+                        } else menuChapter = chapter
                     }
                 )
             }
@@ -244,11 +254,19 @@ fun DetailScreen(
                     }
                 )
                 ListItem(
-                    headlineContent = { Text("تحديد عدة فصول للحذف") },
-                    leadingContent = { Icon(Icons.Filled.List, contentDescription = null) },
+                    headlineContent = { Text("إعادة تحميل هذا الفصل") },
+                    leadingContent = { Icon(Icons.Filled.Refresh, contentDescription = null) },
                     modifier = Modifier.clickable {
-                        selectionMode = true
-                        if (!selectedChapterIds.contains(chapter.id)) selectedChapterIds.add(chapter.id)
+                        redownload(listOf(chapter))
+                        menuChapter = null
+                    }
+                )
+                ListItem(
+                    headlineContent = { Text("تحديد متعدد") },
+                    leadingContent = { Icon(Icons.Filled.CheckCircle, contentDescription = null) },
+                    modifier = Modifier.clickable {
+                        selected.clear()
+                        selected.add(chapter.id)
                         menuChapter = null
                     }
                 )
@@ -262,30 +280,6 @@ fun DetailScreen(
                 )
             }
         }
-    }
-
-    if (confirmBulkDelete) {
-        val count = selectedChapterIds.size
-        AlertDialog(
-            onDismissRequest = { confirmBulkDelete = false },
-            title = { Text("حذف $count فصل محدد؟") },
-            text = { Text("ستُحذف الفصول المحددة وملفاتها من الجهاز نهائياً. يمكنك إعادة تحميلها لاحقاً من «تحميل الفصول».") },
-            confirmButton = {
-                TextButton(onClick = {
-                    val toDelete = state.chapters.filter { selectedChapterIds.contains(it.id) }
-                    scope.launch {
-                        toDelete.forEach { ch ->
-                            repo.deleteChapterWithFiles(ch)
-                            ChapterStars.remove(context, ch.id)
-                        }
-                        stars.removeAll(toDelete.map { it.id })
-                    }
-                    confirmBulkDelete = false
-                    exitSelection()
-                }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirmBulkDelete = false }) { Text("إلغاء") } }
-        )
     }
 
     deleteChapter?.let { chapter ->
@@ -304,6 +298,29 @@ fun DetailScreen(
                 }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { deleteChapter = null }) { Text("إلغاء") } }
+        )
+    }
+
+    if (confirmDeleteSelected) {
+        val toDelete = state.chapters.filter { it.id in selected }
+        AlertDialog(
+            onDismissRequest = { confirmDeleteSelected = false },
+            title = { Text("حذف ${toDelete.size} فصل؟") },
+            text = { Text("ستُحذف الفصول المحددة وملفاتها من الجهاز. يمكنك إعادة تحميلها لاحقاً من «تحميل الفصول».") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        toDelete.forEach {
+                            repo.deleteChapterWithFiles(it)
+                            ChapterStars.remove(context, it.id)
+                            stars.remove(it.id)
+                        }
+                    }
+                    selected.clear()
+                    confirmDeleteSelected = false
+                }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteSelected = false }) { Text("إلغاء") } }
         )
     }
 
@@ -331,7 +348,7 @@ private fun ChapterRow(
     chapter: ChapterEntity,
     starred: Boolean,
     selectionMode: Boolean,
-    isSelected: Boolean,
+    selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
@@ -340,13 +357,13 @@ private fun ChapterRow(
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (isSelected) AccentPrimary.copy(alpha = 0.18f) else SurfaceVariantDark)
+            .background(SurfaceVariantDark)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (selectionMode) {
-            Checkbox(checked = isSelected, onCheckedChange = { onClick() })
+            Checkbox(checked = selected, onCheckedChange = { onClick() })
             Spacer(modifier = Modifier.width(4.dp))
         }
         if (starred) {
