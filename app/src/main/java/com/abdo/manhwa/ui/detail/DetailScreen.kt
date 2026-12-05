@@ -52,6 +52,21 @@ fun DetailScreen(
     var menuChapter by remember { mutableStateOf<ChapterEntity?>(null) }
     var deleteChapter by remember { mutableStateOf<ChapterEntity?>(null) }
 
+    // ───── تحديد متعدد لحذف عدة فصول دفعة واحدة ─────
+    var selectionMode by remember { mutableStateOf(false) }
+    val selectedChapterIds = remember { mutableStateListOf<Long>() }
+    var confirmBulkDelete by remember { mutableStateOf(false) }
+
+    fun exitSelection() {
+        selectionMode = false
+        selectedChapterIds.clear()
+    }
+
+    fun toggleSelected(id: Long) {
+        if (selectedChapterIds.contains(id)) selectedChapterIds.remove(id) else selectedChapterIds.add(id)
+        if (selectedChapterIds.isEmpty()) selectionMode = false
+    }
+
     LaunchedEffect(state.isDeleted) {
         if (state.isDeleted) onBack()
     }
@@ -62,18 +77,35 @@ fun DetailScreen(
         containerColor = BackgroundDark,
         topBar = {
             TopAppBar(
-                title = { Text(manga?.title ?: "") },
+                title = {
+                    Text(if (selectionMode) "تم تحديد ${selectedChapterIds.size}" else (manga?.title ?: ""))
+                },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
+                    IconButton(onClick = { if (selectionMode) exitSelection() else onBack() }) {
+                        Icon(
+                            if (selectionMode) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = if (selectionMode) "إلغاء التحديد" else "رجوع"
+                        )
                     }
                 },
                 actions = {
-                    IconButton(onClick = onEdit) {
-                        Icon(Icons.Filled.Edit, contentDescription = "تعديل")
-                    }
-                    IconButton(onClick = { confirmDelete = true }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
+                    if (selectionMode) {
+                        IconButton(
+                            onClick = { confirmBulkDelete = true },
+                            enabled = selectedChapterIds.isNotEmpty()
+                        ) {
+                            Icon(Icons.Filled.Delete, contentDescription = "حذف المحدد", tint = MaterialTheme.colorScheme.error)
+                        }
+                    } else {
+                        IconButton(onClick = { selectionMode = true }) {
+                            Icon(Icons.Filled.List, contentDescription = "تحديد عدة فصول للحذف")
+                        }
+                        IconButton(onClick = onEdit) {
+                            Icon(Icons.Filled.Edit, contentDescription = "تعديل")
+                        }
+                        IconButton(onClick = { confirmDelete = true }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = BackgroundDark)
@@ -169,8 +201,18 @@ fun DetailScreen(
                 ChapterRow(
                     chapter = chapter,
                     starred = stars.contains(chapter.id),
-                    onClick = { onOpenChapter(chapter.id) },
-                    onLongClick = { menuChapter = chapter }
+                    selectionMode = selectionMode,
+                    isSelected = selectedChapterIds.contains(chapter.id),
+                    onClick = {
+                        if (selectionMode) toggleSelected(chapter.id) else onOpenChapter(chapter.id)
+                    },
+                    onLongClick = {
+                        if (selectionMode) {
+                            toggleSelected(chapter.id)
+                        } else {
+                            menuChapter = chapter
+                        }
+                    }
                 )
             }
 
@@ -202,6 +244,15 @@ fun DetailScreen(
                     }
                 )
                 ListItem(
+                    headlineContent = { Text("تحديد عدة فصول للحذف") },
+                    leadingContent = { Icon(Icons.Filled.List, contentDescription = null) },
+                    modifier = Modifier.clickable {
+                        selectionMode = true
+                        if (!selectedChapterIds.contains(chapter.id)) selectedChapterIds.add(chapter.id)
+                        menuChapter = null
+                    }
+                )
+                ListItem(
                     headlineContent = { Text("حذف هذا الفصل", color = MaterialTheme.colorScheme.error) },
                     leadingContent = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                     modifier = Modifier.clickable {
@@ -211,6 +262,30 @@ fun DetailScreen(
                 )
             }
         }
+    }
+
+    if (confirmBulkDelete) {
+        val count = selectedChapterIds.size
+        AlertDialog(
+            onDismissRequest = { confirmBulkDelete = false },
+            title = { Text("حذف $count فصل محدد؟") },
+            text = { Text("ستُحذف الفصول المحددة وملفاتها من الجهاز نهائياً. يمكنك إعادة تحميلها لاحقاً من «تحميل الفصول».") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val toDelete = state.chapters.filter { selectedChapterIds.contains(it.id) }
+                    scope.launch {
+                        toDelete.forEach { ch ->
+                            repo.deleteChapterWithFiles(ch)
+                            ChapterStars.remove(context, ch.id)
+                        }
+                        stars.removeAll(toDelete.map { it.id })
+                    }
+                    confirmBulkDelete = false
+                    exitSelection()
+                }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmBulkDelete = false }) { Text("إلغاء") } }
+        )
     }
 
     deleteChapter?.let { chapter ->
@@ -252,17 +327,28 @@ fun DetailScreen(
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun ChapterRow(chapter: ChapterEntity, starred: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun ChapterRow(
+    chapter: ChapterEntity,
+    starred: Boolean,
+    selectionMode: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(SurfaceVariantDark)
+            .background(if (isSelected) AccentPrimary.copy(alpha = 0.18f) else SurfaceVariantDark)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (selectionMode) {
+            Checkbox(checked = isSelected, onCheckedChange = { onClick() })
+            Spacer(modifier = Modifier.width(4.dp))
+        }
         if (starred) {
             Icon(Icons.Filled.Star, contentDescription = "مميّز", tint = Color(0xFFFFC107))
             Spacer(modifier = Modifier.width(8.dp))
