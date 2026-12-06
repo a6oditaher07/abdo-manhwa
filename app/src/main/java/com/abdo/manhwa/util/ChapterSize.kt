@@ -41,7 +41,11 @@ object ChapterSize {
 @Composable
 fun rememberChapterSizeText(filePath: String?): String {
     val text by produceState(initialValue = "", filePath) {
-        value = withContext(Dispatchers.IO) { ChapterSize.format(ChapterSize.bytes(filePath)) }
+        value = try {
+            withContext(Dispatchers.IO) { ChapterSize.format(ChapterSize.bytes(filePath)) }
+        } catch (e: Exception) {
+            ""
+        }
     }
     return text
 }
