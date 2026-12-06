@@ -27,6 +27,8 @@ object AdBlocker {
         private set
     @Volatile var pageSettled: Boolean = false
         private set
+    @Volatile private var settledAt: Long = 0L
+    @Volatile private var lastTouch: Long = 0L
     @Volatile private var pageRoot: String = ""
 
     private val blockedCounter = AtomicInteger(0)
@@ -71,6 +73,18 @@ object AdBlocker {
 
     fun onPageDone() {
         pageSettled = true
+        settledAt = System.currentTimeMillis()
+    }
+
+    /** يُستدعى عند أي لمسة على الصفحة: التنقل بعد لمسة قريبة يُعدّ من المستخدم وليس إعلاناً */
+    fun noteTouch() {
+        lastTouch = System.currentTimeMillis()
+    }
+
+    /** تحويل تلقائي مشبوه: الصفحة اكتملت منذ أكثر من 1.5 ثانية ولم تلمس الشاشة منذ أكثر من 2.5 ثانية */
+    fun isAutoRedirect(): Boolean {
+        val now = System.currentTimeMillis()
+        return pageSettled && now - settledAt > 1500 && now - lastTouch > 2500
     }
 
     /** هل الرابط على نفس موقع الصفحة الحالية؟ */
@@ -103,7 +117,13 @@ object AdBlocker {
         "wpushorg.com", "acscdn.com", "realsrv.com", "mondiad.com", "dtscout.com", "adsco.re", "pubadx.one",
         "go.oclasrv.com", "oclasrv.com", "syndication.exoclick.com", "joinpropeller.com",
         "onmarshtompor.com", "creative-serving.com", "adserverplus.com", "adspyglass.com", "ad.admitad.com",
-        "clksite.com", "dolohen.com", "stripchat.com", "livejasmin.com", "bongacams.com", "chaturbate.com"
+        "clksite.com", "dolohen.com", "stripchat.com", "livejasmin.com", "bongacams.com", "chaturbate.com",
+        "adsafeprotected.com", "tapad.com", "sharethrough.com", "gumgum.com", "33across.com", "lijit.com",
+        "sovrn.com", "contextweb.com", "teads.tv", "inmobi.com", "mopub.com", "applovin.com", "adcolony.com",
+        "vungle.com", "ironsrc.com", "supersonicads.com", "smaato.net", "adition.com", "improvedigital.com",
+        "triplelift.com", "indexww.com", "richaudience.com", "adtelligent.com", "onetag-sys.com", "pubmine.com",
+        "ezoic.net", "ezodn.com", "mediavine.com", "adthrive.com", "raptive.com", "snigelweb.com",
+        "trafficfactory.biz", "clickcease.com", "adnium.com", "adxpansion.com", "bidr.io", "cpmstar.com"
     )
 
     private val adHostPattern = Regex(
@@ -158,11 +178,12 @@ object AdBlocker {
     fun emptyResponse(): WebResourceResponse =
         WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
 
-    /** يخفي عناصر الإعلانات الشائعة (محافظ عمداً حتى لا يخفي صور الفصول) */
+    /** يخفي عناصر الإعلانات الشائعة ويزيل الإطارات (iframe) الخارجية، ويراقب العناصر المضافة لاحقاً */
     const val COSMETIC_JS = """
 (function () {
   try {
-    if (document.getElementById('abdo-adblock-style')) return;
+    if (window.__abdoAdGuard) return;
+    window.__abdoAdGuard = true;
     var css = 'ins.adsbygoogle, iframe[src*="doubleclick"], iframe[src*="googlesyndication"], ' +
       'iframe[src*="/ads/"], iframe[id^="google_ads"], div[id^="google_ads"], div[id^="div-gpt-ad"], ' +
       'div[class*="adsbox"], div[class*="ad-banner"], div[class*="ads-banner"], div[id*="banner-ad"], ' +
@@ -172,6 +193,50 @@ object AdBlocker {
     s.id = 'abdo-adblock-style';
     s.textContent = css;
     (document.head || document.documentElement).appendChild(s);
+
+    function root(h) {
+      var p = (h || '').toLowerCase().split('.');
+      return p.length <= 2 ? p.join('.') : p.slice(-2).join('.');
+    }
+    var mine = root(location.hostname);
+    var ok = /challenges\.cloudflare\.com|hcaptcha\.com|recaptcha|turnstile|cdn-cgi/i;
+    function sweep() {
+      var fs = document.querySelectorAll('iframe');
+      for (var i = 0; i < fs.length; i++) {
+        var f = fs[i], src = f.getAttribute('src') || '';
+        if (!/^https?:/i.test(src)) continue;
+        try {
+          var h = new URL(src).hostname;
+          if (root(h) !== mine && !ok.test(src)) f.remove();
+        } catch (e) {}
+      }
+    }
+    sweep();
+    new MutationObserver(sweep).observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
+})();
+"""
+
+    /** يمنع window.open إلى مواقع أخرى (النوافذ المنبثقة) على مستوى الصفحة نفسها */
+    const val EARLY_JS = """
+(function () {
+  try {
+    if (window.__abdoPopupGuard) return;
+    window.__abdoPopupGuard = true;
+    function root(h) {
+      var p = (h || '').toLowerCase().split('.');
+      return p.length <= 2 ? p.join('.') : p.slice(-2).join('.');
+    }
+    var mine = root(location.hostname);
+    var orig = window.open;
+    window.open = function (u) {
+      try {
+        if (!u) return orig.apply(window, arguments);
+        var h = new URL(u, location.href).hostname;
+        if (root(h) === mine) return orig.apply(window, arguments);
+      } catch (e) {}
+      return null;
+    };
   } catch (e) {}
 })();
 """
