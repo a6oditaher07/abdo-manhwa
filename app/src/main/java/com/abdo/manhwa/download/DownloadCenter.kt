@@ -121,6 +121,8 @@ data class DlTask(
 object DownloadCenter {
 
     private const val MAX_ACTIVE = 1
+    /** مهلة بين فحوصات الفصل الواحد حتى لا يحجبنا الموقع عند كثرة الطلبات */
+    private const val PASS_GAP_MS = 1200L
     /** قائمة صور جاهزة من الصفحة المفتوحة لا نثق بها إن كانت أقل من هذا العدد (نفحص الفصل من جديد) */
     private const val MIN_TRUSTED_HINT = 8
     private const val PARALLEL = 4
@@ -549,18 +551,33 @@ object DownloadCenter {
         val task = current(key) ?: return
         val staging = stagingDir(key)
 
-        var found = urlsCache[key]
-        var fromHint = found != null
-        if (found == null) {
-            update(key) { copy(status = DlStatus.EXTRACTING, error = null) }
-            found = extractImageUrls(key)
-            if (found.isEmpty()) {
-                fail(key, "لم أجد صور الفصل. افتح الفصل في المتصفح مرة واحدة ثم أعد المحاولة")
-                return
+        // ── الفحص الأول والثاني: استخراج قائمة الصور مرتين مستقلتين (ثالثة إن اختلفتا) ──
+        // قائمة الصفحة المفتوحة (إن وُجدت) تُحسب فحصاً أول؛ ثم نستخرج من الصفحة بتحميل جديد كل مرة
+        update(key) { copy(status = DlStatus.EXTRACTING, error = null) }
+        val passes = ArrayList<List<String>>()
+        urlsCache[key]?.let { passes.add(mainCluster(it)) }
+        var attempts = 0
+        suspend fun freshPass() {
+            if (attempts > 0) delay(PASS_GAP_MS)
+            attempts++
+            val p = try {
+                mainCluster(extractImageUrls(key))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
             }
+            if (p.isNotEmpty()) passes.add(p)
         }
-        // أبقِ صور الفصل الفعلية فقط (تشترك في نفس المجلد على الخادم) واستبعد صور الإعلانات والأعمال المشابهة
-        found = mainCluster(found)
+        while (passes.size < 2 && attempts < 4) freshPass()
+        if (passes.size >= 2 && passes[0] != passes[1] && attempts < 5) freshPass()
+        if (passes.isEmpty()) {
+            fail(key, "لم أجد صور الفصل. افتح الفصل في المتصفح مرة واحدة ثم أعد المحاولة")
+            return
+        }
+        var found: List<String> = consensus(passes)
+        var fromHint = false
+        log("فحص الفصل ${task.chapterTitle}: عدد الصور في كل فحص = ${passes.map { it.size }}، المعتمد ${found.size}")
 
         // فجوة في ترقيم أسماء الصور تعني أن صورة لم تُلتقط بعد: أعد فحص الفصل مرة واحدة وخذ الأكمل
         if (hasNumberingGaps(found)) {
@@ -608,6 +625,13 @@ object DownloadCenter {
         }
 
         withContext(Dispatchers.IO) { writeHtml(staging, task.chapterTitle) }
+
+        // ── الفحص الثالث (نهائي): عدد الصور على القرص يطابق ما اجتاز الفحص، وكلها سليمة ──
+        val onDisk = withContext(Dispatchers.IO) { staging.listFiles()?.filter { isImageFile(it) } ?: emptyList() }
+        if (onDisk.size != kept || onDisk.any { !isValidImage(it) }) {
+            fail(key, "فشل الفحص النهائي للفصل: صور ناقصة أو تالفة (${onDisk.size} من $kept). أعد المحاولة")
+            return
+        }
 
         importMutex.withLock {
             val existing = repository.findMangaByTitle(task.mangaTitle)
@@ -815,6 +839,12 @@ object DownloadCenter {
     }
 
     // ───────────────────────── المرحلة 2: تحميل الصور ─────────────────────────
+
+    /** القائمة المعتمدة من عدة فحوصات: قائمتان متطابقتان إن وُجدتا، وإلا الأطول (النقص هو الخطأ الشائع) */
+    private fun consensus(lists: List<List<String>>): List<String> {
+        for (i in lists.indices) for (j in i + 1 until lists.size) if (lists[i] == lists[j]) return lists[i]
+        return lists.maxByOrNull { it.size } ?: emptyList()
+    }
 
     /** يُبقي أكبر مجموعة صور تشترك في نفس المجلد (إن كانت ≥ 60% من الكل)، وإلا يُبقي القائمة كما هي */
     private fun mainCluster(urls: List<String>): List<String> {
