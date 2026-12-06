@@ -1,7 +1,24 @@
 package com.abdo.manhwa.ui.navigation
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.abdo.manhwa.util.CrashLog
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -44,7 +61,39 @@ fun AbdoManhwaNavHost(
         onDispose { DownloadCenter.setHost(null) }
     }
 
+    // تسجيل آخر انهيار ليظهر عند الفتح التالي
+    remember { CrashLog.install(hostContext); true }
+    var lastCrash by remember { mutableStateOf(CrashLog.read(hostContext)) }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        lastCrash?.let { crashText ->
+            AlertDialog(
+                onDismissRequest = {
+                    CrashLog.clear(hostContext)
+                    lastCrash = null
+                },
+                title = { Text("توقّف التطبيق في المرة السابقة") },
+                text = {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        Text("انسخ هذا النص وأرسله للمطوّر لإصلاح المشكلة:", style = MaterialTheme.typography.bodySmall)
+                        Text(crashText.take(2500), style = MaterialTheme.typography.labelSmall)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val cm = hostContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("abdo-crash", crashText))
+                        Toast.makeText(hostContext, "تم نسخ التقرير", Toast.LENGTH_SHORT).show()
+                    }) { Text("نسخ") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        CrashLog.clear(hostContext)
+                        lastCrash = null
+                    }) { Text("إغلاق") }
+                }
+            )
+        }
         val navController = rememberNavController()
 
         NavHost(navController = navController, startDestination = Screen.Splash.route) {
