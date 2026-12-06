@@ -419,6 +419,11 @@ fun BrowserScreen(onBack: () -> Unit) {
             modifier = Modifier.fillMaxSize().padding(padding),
             factory = { ctx ->
                 WebView(ctx).apply {
+                    // لمسة المستخدم: التنقل القريب منها لا يُعدّ تحويلاً إعلانياً
+                    setOnTouchListener { _, _ ->
+                        AdBlocker.noteTouch()
+                        false
+                    }
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.loadWithOverviewMode = true
@@ -498,7 +503,7 @@ fun BrowserScreen(onBack: () -> Unit) {
                                 return true
                             }
                             // منع التحويل التلقائي (بلا لمس منك) إلى موقع آخر بعد اكتمال تحميل الصفحة
-                            if (AdBlocker.popupEnabled && AdBlocker.pageSettled && !request.hasGesture() &&
+                            if (AdBlocker.popupEnabled && AdBlocker.isAutoRedirect() && !request.hasGesture() &&
                                 !AdBlocker.sameSite(request.url.toString())
                             ) {
                                 AdBlocker.countPopup()
@@ -510,6 +515,7 @@ fun BrowserScreen(onBack: () -> Unit) {
                         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                             super.onPageStarted(view, url, favicon)
                             AdBlocker.onPageStart(url)
+                            if (AdBlocker.popupEnabled) view.evaluateJavascript(AdBlocker.EARLY_JS, null)
                             scan = null
                             quick = null
                             if (url != null) urlText = url
@@ -520,6 +526,7 @@ fun BrowserScreen(onBack: () -> Unit) {
                             AdBlocker.onPageDone()
                             if (url != null) urlText = url
                             canGoBack = view.canGoBack()
+                            if (AdBlocker.popupEnabled) view.evaluateJavascript(AdBlocker.EARLY_JS, null)
                             if (AdBlocker.enabled) view.evaluateJavascript(AdBlocker.COSMETIC_JS, null)
                             CookieManager.getInstance().flush()
                             scanPage(900)
