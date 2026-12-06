@@ -48,8 +48,10 @@ fun DetailScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val repo = remember { MangaRepository(context) }
-    val stars = remember { mutableStateListOf<Long>().apply { addAll(ChapterStars.all(context)) } }
+    val repo by remember { lazy { MangaRepository(context) } }
+    val stars = remember {
+        mutableStateListOf<Long>().apply { runCatching { addAll(ChapterStars.all(context)) } }
+    }
     var syncOpen by remember { mutableStateOf(false) }
     var menuChapter by remember { mutableStateOf<ChapterEntity?>(null) }
     var deleteChapter by remember { mutableStateOf<ChapterEntity?>(null) }
