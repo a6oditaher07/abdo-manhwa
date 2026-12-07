@@ -1,5 +1,7 @@
 package com.abdo.manhwa.ui.detail
 
+import android.os.Environment
+import android.os.StatFs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -26,7 +28,11 @@ import android.widget.Toast
 import com.abdo.manhwa.data.repository.MangaRepository
 import com.abdo.manhwa.download.DownloadCenter
 import com.abdo.manhwa.ui.library.MangaSyncDialog
+import com.abdo.manhwa.util.ChapterSize
 import com.abdo.manhwa.util.ChapterStars
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import com.abdo.manhwa.ui.theme.AccentPrimary
 import com.abdo.manhwa.ui.theme.BackgroundDark
@@ -81,14 +87,31 @@ fun DetailScreen(
         }
     }
 
-    // رسائل تشخيصية مؤقتة: تبيّن هل وصلنا لهذه الصفحة وهل رجعت تلقائياً
-    LaunchedEffect(mangaId) {
-        Toast.makeText(context, "وصلت صفحة المانهوا رقم $mangaId", Toast.LENGTH_SHORT).show()
-    }
     LaunchedEffect(state.isDeleted) {
-        if (state.isDeleted) {
-            Toast.makeText(context, "الصفحة اعتبرت المانهوا محذوفة وعادت للمكتبة", Toast.LENGTH_LONG).show()
-            onBack()
+        if (state.isDeleted) onBack()
+    }
+
+    // المساحة التي تشغلها فصول هذه المانهوا، ومساحة تخزين الجهاز الكلية لحساب النسبة
+    val storage by produceState(initialValue = Pair(-1L, 0L), key1 = state.chapters.map { it.filePath }) {
+        value = try {
+            withContext(Dispatchers.IO) {
+                val used = state.chapters.sumOf { ChapterSize.bytes(it.filePath) }
+                val total = try { StatFs(Environment.getDataDirectory().path).totalBytes } catch (e: Exception) { 0L }
+                Pair(used, total)
+            }
+        } catch (e: Exception) {
+            Pair(0L, 0L)
+        }
+    }
+    val storageLabel = when {
+        storage.first < 0L -> "…"
+        storage.first == 0L -> "0"
+        else -> {
+            val size = ChapterSize.format(storage.first)
+            if (storage.second > 0L) {
+                val pct = storage.first * 100.0 / storage.second
+                size + " (" + (if (pct < 0.1) "أقل من 0.1" else String.format(Locale.US, "%.1f", pct)) + "% من مساحة الجهاز)"
+            } else size
         }
     }
 
@@ -165,6 +188,12 @@ fun DetailScreen(
                             "${state.chapters.size} فصل",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.6f)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            "المساحة على الجهاز: \u2066$storageLabel\u2069",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AccentPrimary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         val readCount = state.chapters.count { it.isRead }
