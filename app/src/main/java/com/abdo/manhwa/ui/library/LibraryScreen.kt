@@ -15,7 +15,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import android.widget.Toast
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -104,11 +103,7 @@ fun LibraryScreen(
                         items(uiState.items, key = { it.manga.id }) { item ->
                             MangaCard(
                                 item = item,
-                                onClick = {
-                                    // رسالة تشخيصية مؤقتة: تثبت أن الضغط وصل إلى المكتبة
-                                    Toast.makeText(context, "فتح: ${item.manga.title}", Toast.LENGTH_SHORT).show()
-                                    onOpenDetail(item.manga.id)
-                                },
+                                onClick = { onOpenDetail(item.manga.id) },
                                 onContinueClick = {
                                     val chapterId = item.manga.lastReadChapterId
                                     if (chapterId != null) {
