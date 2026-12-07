@@ -81,8 +81,15 @@ fun DetailScreen(
         }
     }
 
+    // رسائل تشخيصية مؤقتة: تبيّن هل وصلنا لهذه الصفحة وهل رجعت تلقائياً
+    LaunchedEffect(mangaId) {
+        Toast.makeText(context, "وصلت صفحة المانهوا رقم $mangaId", Toast.LENGTH_SHORT).show()
+    }
     LaunchedEffect(state.isDeleted) {
-        if (state.isDeleted) onBack()
+        if (state.isDeleted) {
+            Toast.makeText(context, "الصفحة اعتبرت المانهوا محذوفة وعادت للمكتبة", Toast.LENGTH_LONG).show()
+            onBack()
+        }
     }
 
     val manga = state.manga
