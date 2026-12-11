@@ -101,6 +101,9 @@ dependencies {
     // Coil (تحميل الصور بشكل كسول مع تخزين مؤقت)
     implementation("io.coil-kt:coil-compose:2.6.0")
 
+    // استخراج ألوان الغلاف
+    implementation("androidx.palette:palette-ktx:1.0.0")
+
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
