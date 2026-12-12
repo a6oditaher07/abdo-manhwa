@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-private val Color_OnAccent = androidx.compose.ui.graphics.Color(0xFF1A0B2E)
+private val Color_OnAccent = androidx.compose.ui.graphics.Color(0xFF14041F)
 
 // التطبيق يعتمد الوضع الداكن افتراضياً دائماً كما طلب المستخدم
 private val DarkScheme = darkColorScheme(

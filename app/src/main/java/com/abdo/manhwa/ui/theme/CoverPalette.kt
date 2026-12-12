@@ -31,7 +31,7 @@ data class CoverColors(
             accent = AccentPrimary,
             onAccent = Color(0xFF111111),
             surface = BackgroundDark,
-            container = Color(0xFF1A1730),
+            container = Color(0xFF1D1048),
             glow = AccentPrimary
         )
     }
