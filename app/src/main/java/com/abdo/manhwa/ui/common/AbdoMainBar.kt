@@ -29,9 +29,9 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.abdo.manhwa.data.local.entity.MangaEntity
 
-private val BarBg = Color(0xFF0A0F1C)
-private val Cyan = Color(0xFF00E5FF)
-private val Violet = Color(0xFF8A5CFF)
+private val BarBg = Color(0xFF120A33)
+private val Cyan = Color(0xFF22E4FF)
+private val Violet = Color(0xFFFF2E88)
 
 /**
  * الشريط السفلي الرئيسي: «الرئيسية» و«بحث» وبينهما كرة في الوسط.
@@ -117,7 +117,7 @@ fun ContinueReadingPopup(
             ) {
                 Surface(
                     shape = RoundedCornerShape(24.dp),
-                    color = Color(0xFF0F1626),
+                    color = Color(0xFF170B3B),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
                     modifier = Modifier.fillMaxWidth().clickable(enabled = false) {}
                 ) {
