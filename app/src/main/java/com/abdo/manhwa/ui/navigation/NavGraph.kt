@@ -4,6 +4,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -96,7 +101,14 @@ fun AbdoManhwaNavHost(
         }
         val navController = rememberNavController()
 
-        NavHost(navController = navController, startDestination = Screen.Splash.route) {
+        NavHost(
+            navController = navController,
+            startDestination = Screen.Library.route,
+            enterTransition = { fadeIn(tween(280)) + slideInHorizontally(tween(320)) { it / 10 } },
+            exitTransition = { fadeOut(tween(160)) },
+            popEnterTransition = { fadeIn(tween(260)) },
+            popExitTransition = { fadeOut(tween(200)) + slideOutHorizontally(tween(280)) { it / 10 } }
+        ) {
 
             composable(Screen.Splash.route) {
                 SplashScreen(onFinished = {
