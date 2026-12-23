@@ -38,6 +38,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -47,6 +49,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -167,6 +170,76 @@ object DownloadCenter {
         repository = MangaRepository(appContext)
         storage = FileStorageManager(appContext)
         initialized = true
+        restoreQueue()
+        keepQueueSaved()
+    }
+
+    // ───────────────────────── حفظ الطابور ─────────────────────────
+
+    private fun queueFile() = File(appContext.filesDir, "dl_queue.json")
+
+    /** يستعيد الطابور المحفوظ. ما كان جارياً أو منتظراً يعود «متوقفاً» حتى يستأنفه المستخدم */
+    private fun restoreQueue() {
+        try {
+            val file = queueFile()
+            if (!file.exists()) return
+            val array = JSONArray(file.readText())
+            _tasks.value = (0 until array.length()).map { i ->
+                val o = array.getJSONObject(i)
+                DlTask(
+                    key = o.getString("key"),
+                    mangaTitle = o.getString("mangaTitle"),
+                    mangaDescription = o.optString("mangaDescription"),
+                    coverUrl = o.optString("coverUrl").ifBlank { null },
+                    chapterTitle = o.getString("chapterTitle"),
+                    mangaUrl = o.optString("mangaUrl").ifBlank { null },
+                    status = if (o.optString("status") == DlStatus.FAILED.name) DlStatus.FAILED else DlStatus.PAUSED,
+                    error = o.optString("error").ifBlank { null }
+                )
+            }
+        } catch (e: Exception) {
+            log("تعذّرت استعادة طابور التحميل: ${e.message}")
+        }
+    }
+
+    /** يحفظ المهام غير المكتملة كلما تغيّرت حالتها (لا مع كل صورة) */
+    private fun keepQueueSaved() {
+        scope.launch {
+            _tasks
+                .map { list ->
+                    list.filter { it.status != DlStatus.DONE }.map { it.copy(done = 0, total = 0) }
+                }
+                .distinctUntilChanged()
+                .collect { pending -> withContext(Dispatchers.IO) { writeQueue(pending) } }
+        }
+    }
+
+    private fun writeQueue(pending: List<DlTask>) {
+        try {
+            val array = JSONArray()
+            pending.forEach { t ->
+                array.put(
+                    JSONObject()
+                        .put("key", t.key)
+                        .put("mangaTitle", t.mangaTitle)
+                        .put("mangaDescription", t.mangaDescription)
+                        .put("coverUrl", t.coverUrl ?: "")
+                        .put("chapterTitle", t.chapterTitle)
+                        .put("mangaUrl", t.mangaUrl ?: "")
+                        .put("status", t.status.name)
+                        .put("error", t.error ?: "")
+                )
+            }
+            val target = queueFile()
+            val tmp = File(target.path + ".tmp")
+            tmp.writeText(array.toString())
+            if (!tmp.renameTo(target)) {
+                target.writeText(array.toString())
+                tmp.delete()
+            }
+        } catch (e: Exception) {
+            // فشل الحفظ لا يوقف التحميل
+        }
     }
 
     /** النشاط الذي يستضيف صفحة الفحص المخفية عندما يكون التطبيق ظاهراً */

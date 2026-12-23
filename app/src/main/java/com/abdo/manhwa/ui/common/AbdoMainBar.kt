@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
@@ -42,7 +43,8 @@ fun AbdoMainBar(
     homeSelected: Boolean,
     onHome: () -> Unit,
     onSearch: () -> Unit,
-    onOrb: () -> Unit
+    onOrb: () -> Unit,
+    onDownloads: () -> Unit
 ) {
     Box(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
         Row(
@@ -55,7 +57,10 @@ fun AbdoMainBar(
         ) {
             BarItem(Modifier.weight(1f), Icons.Filled.Home, "الرئيسية", homeSelected, onHome)
             Spacer(modifier = Modifier.width(84.dp)) // مكان الكرة
-            BarItem(Modifier.weight(1f), Icons.Filled.Search, "بحث", false, onSearch)
+            Row(modifier = Modifier.weight(1f)) {
+                BarItem(Modifier.weight(1f), Icons.Filled.Download, "التحميلات", false, onDownloads)
+                BarItem(Modifier.weight(1f), Icons.Filled.Search, "بحث", false, onSearch)
+            }
         }
 
         // الكرة العائمة في المنتصف

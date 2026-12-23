@@ -15,7 +15,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,6 +25,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
+import com.abdo.manhwa.download.SourceStore
+import com.abdo.manhwa.ui.common.CoverBackdrop
+import com.abdo.manhwa.ui.common.riseIn
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -54,7 +59,8 @@ fun DetailScreen(
     onBack: () -> Unit,
     onOpenChapter: (Long) -> Unit,
     onEdit: () -> Unit,
-    onAddChapters: () -> Unit
+    onAddChapters: () -> Unit,
+    onOpenSource: (String) -> Unit
 ) {
     LaunchedEffect(mangaId) { viewModel.init(mangaId) }
     val state by viewModel.uiState.collectAsState()
@@ -125,8 +131,30 @@ fun DetailScreen(
     val manga = state.manga
     val cover = rememberCoverColors(manga?.coverPath)
 
+    // رابط الصفحة التي حُمّلت منها الفصول (يُعاد قراءته بعد إغلاق نافذة التحميل)
+    val sourceUrl = remember(manga?.title, syncOpen) { manga?.let { SourceStore.get(context, it.title) } }
+    var askSource by remember { mutableStateOf(false) }
+    var sourceInput by remember { mutableStateOf("") }
+
+    // حركات الدخول تعمل مرة واحدة عند فتح الصفحة، لا عند كل تمرير
+    var intro by remember { mutableStateOf(true) }
+    LaunchedEffect(manga?.id) {
+        if (manga != null) {
+            delay(1400)
+            intro = false
+        }
+    }
+    val sheet = cover.surface.copy(alpha = 0.88f)
+
+    Box(modifier = Modifier.fillMaxSize().background(cover.surface)) {
+    CoverBackdrop(
+        coverPath = manga?.coverPath,
+        surface = cover.surface,
+        accent = cover.accent,
+        modifier = Modifier.fillMaxWidth().height(560.dp)
+    )
     Scaffold(
-        containerColor = cover.surface,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text(if (selectionMode) "${selected.size} محدد" else (manga?.title ?: "")) },
@@ -158,7 +186,12 @@ fun DetailScreen(
                         Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = cover.surface)
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = if (selectionMode) cover.surface else Color.Transparent,
+                    navigationIconContentColor = Color.White,
+                    titleContentColor = Color.White,
+                    actionIconContentColor = Color.White
+                )
             )
         }
     ) { padding ->
@@ -172,19 +205,21 @@ fun DetailScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(cover.accent.copy(alpha = 0.22f), Color.Transparent), endY = 900f))
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp)) {
+                .padding(padding)) {
             item {
-                Row {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Box(
                         modifier = Modifier
-                            .width(140.dp)
-                            .height(200.dp)
-                            .shadow(18.dp, RoundedCornerShape(16.dp), ambientColor = cover.glow, spotColor = cover.glow)
-                            .clip(RoundedCornerShape(16.dp))
+                            .riseIn(0, intro, fromY = 70.dp)
+                            .width(170.dp)
+                            .height(240.dp)
+                            .shadow(24.dp, RoundedCornerShape(20.dp), ambientColor = cover.glow, spotColor = cover.glow)
+                            .clip(RoundedCornerShape(20.dp))
                             .background(SurfaceVariantDark)
-                            .border(2.dp, cover.accent.copy(alpha = 0.8f), RoundedCornerShape(16.dp))
+                            .border(2.dp, cover.accent.copy(alpha = 0.8f), RoundedCornerShape(20.dp))
                     ) {
                         if (manga.coverPath != null) {
                             AsyncImage(
@@ -195,33 +230,45 @@ fun DetailScreen(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(manga.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
-                        Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Column(
+                        modifier = Modifier.riseIn(150, intro),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Text(
-                            "${state.chapters.size} فصل",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.6f)
+                            manga.title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White,
+                            textAlign = TextAlign.Center
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
+                        val readCount = state.chapters.count { it.isRead }
+                        Text(
+                            "${state.chapters.size} فصل · تمت قراءة $readCount",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.75f)
+                        )
                         Text(
                             "المساحة على الجهاز: \u2066$storageLabel\u2069",
                             style = MaterialTheme.typography.bodySmall,
                             color = cover.accent
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        val readCount = state.chapters.count { it.isRead }
-                        Text(
-                            "تمت قراءة $readCount من ${state.chapters.size}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.45f)
-                        )
                     }
                 }
+                Spacer(modifier = Modifier.height(18.dp))
+            }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
+            // اللوحة الزجاجية التي تصعد من الأسفل
+            item {
+                Column(
+                    modifier = Modifier
+                        .riseIn(220, intro, fromY = 220.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
+                        .background(sheet)
+                        .padding(start = 16.dp, end = 16.dp, top = 18.dp)
+                ) {
                 if (manga.description.isNotBlank()) {
                     Text(manga.description, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
                     Spacer(modifier = Modifier.height(16.dp))
@@ -242,6 +289,28 @@ fun DetailScreen(
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Text(if (lastChapter != null) "مواصلة – ${lastChapter.title}" else "بداية القراءة")
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                FilledTonalButton(
+                    onClick = {
+                        val url = sourceUrl
+                        if (url != null) onOpenSource(url)
+                        else {
+                            sourceInput = ""
+                            askSource = true
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = cover.container,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Icon(Icons.Filled.OpenInBrowser, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("صفحة المصدر")
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -273,9 +342,17 @@ fun DetailScreen(
                 Spacer(modifier = Modifier.height(20.dp))
                 Text("الفصول", style = MaterialTheme.typography.titleMedium, color = Color.White)
                 Spacer(modifier = Modifier.height(8.dp))
+                }
             }
 
-            items(state.chapters, key = { it.id }) { chapter ->
+            itemsIndexed(state.chapters, key = { _, c -> c.id }) { index, chapter ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(sheet)
+                        .padding(horizontal = 16.dp)
+                        .riseIn(420 + index.coerceAtMost(8) * 70, intro && index < 8, fromY = 0.dp, fromX = (-60).dp)
+                ) {
                 ChapterRow(
                     chapter = chapter,
                     accent = cover.accent,
@@ -294,10 +371,44 @@ fun DetailScreen(
                         } else menuChapter = chapter
                     }
                 )
+                }
             }
 
-            item { Spacer(modifier = Modifier.height(24.dp)) }
+            item { Box(modifier = Modifier.fillMaxWidth().height(24.dp).background(sheet)) }
         }
+    }
+    }
+
+    if (askSource && manga != null) {
+        AlertDialog(
+            onDismissRequest = { askSource = false },
+            title = { Text("رابط صفحة المصدر") },
+            text = {
+                Column {
+                    Text("لا يوجد رابط محفوظ لهذه المانهوا. الصق رابط صفحتها مرة واحدة وسيُحفظ.")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = sourceInput,
+                        onValueChange = { sourceInput = it },
+                        singleLine = true,
+                        placeholder = { Text("https://...") }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = sourceInput.isNotBlank(),
+                    onClick = {
+                        val raw = sourceInput.trim()
+                        val url = if (raw.startsWith("http")) raw else "https://$raw"
+                        SourceStore.put(context, manga.title, url)
+                        askSource = false
+                        onOpenSource(url)
+                    }
+                ) { Text("حفظ وفتح") }
+            },
+            dismissButton = { TextButton(onClick = { askSource = false }) { Text("إلغاء") } }
+        )
     }
 
     if (syncOpen && manga != null) {
