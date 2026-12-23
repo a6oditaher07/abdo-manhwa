@@ -3,6 +3,7 @@ package com.abdo.manhwa.ui.library
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
@@ -22,6 +23,8 @@ import com.abdo.manhwa.data.local.entity.MangaEntity
 import com.abdo.manhwa.data.repository.MangaRepository
 import com.abdo.manhwa.ui.common.AbdoMainBar
 import com.abdo.manhwa.ui.common.ContinueReadingPopup
+import com.abdo.manhwa.ui.common.riseIn
+import com.abdo.manhwa.ui.library.components.HeroCard
 import com.abdo.manhwa.ui.library.components.EmptyLibraryState
 import com.abdo.manhwa.ui.library.components.MangaCard
 import com.abdo.manhwa.ui.theme.BackgroundDark
@@ -34,7 +37,8 @@ fun LibraryScreen(
     onContinueReading: (Long, Long) -> Unit,
     onAddManga: () -> Unit,
     onEditManga: (Long) -> Unit,
-    onOpenBrowser: () -> Unit = {}
+    onOpenBrowser: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var longPressedItem by remember { mutableStateOf<LibraryItemUi?>(null) }
@@ -59,7 +63,8 @@ fun LibraryScreen(
                 homeSelected = true,
                 onHome = {},
                 onSearch = onOpenBrowser,
-                onOrb = { showContinue = true }
+                onOrb = { showContinue = true },
+                onDownloads = onOpenDownloads
             )
         }
     ) { padding ->
@@ -100,6 +105,18 @@ fun LibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
+                        // الغلاف الكبير لآخر مانهوا قُرئت (يختفي أثناء البحث)
+                        val heroChapter = lastRead?.lastReadChapterId
+                        if (lastRead != null && heroChapter != null && uiState.query.isBlank()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                HeroCard(
+                                    manga = lastRead,
+                                    chapterTitle = lastChapterTitle,
+                                    onClick = { onContinueReading(lastRead.id, heroChapter) },
+                                    modifier = Modifier.riseIn()
+                                )
+                            }
+                        }
                         items(uiState.items, key = { it.manga.id }) { item ->
                             MangaCard(
                                 item = item,

@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import android.net.Uri
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -44,6 +45,7 @@ import com.abdo.manhwa.ui.browser.BrowserScreen
 import com.abdo.manhwa.ui.common.AppViewModelFactory
 import com.abdo.manhwa.ui.detail.DetailScreen
 import com.abdo.manhwa.ui.detail.DetailViewModel
+import com.abdo.manhwa.ui.downloads.DownloadsScreen
 import com.abdo.manhwa.ui.library.LibraryScreen
 import com.abdo.manhwa.ui.library.LibraryViewModel
 import com.abdo.manhwa.ui.reader.ReaderScreen
@@ -51,6 +53,7 @@ import com.abdo.manhwa.ui.reader.ReaderViewModel
 import com.abdo.manhwa.ui.splash.SplashScreen
 
 private const val BROWSER_ROUTE = "browser"
+private const val DOWNLOADS_ROUTE = "downloads"
 
 /** الرسم البياني الرئيسي للتنقل بين كل شاشات التطبيق، بدعم كامل لاتجاه RTL */
 @Composable
@@ -130,12 +133,27 @@ fun AbdoManhwaNavHost(
                     },
                     onAddManga = { navController.navigate(Screen.AddManga.createRoute()) },
                     onEditManga = { mangaId -> navController.navigate(Screen.AddManga.createRoute(mangaId)) },
-                    onOpenBrowser = { navController.navigate(BROWSER_ROUTE) }
+                    onOpenBrowser = { navController.navigate(BROWSER_ROUTE) },
+                    onOpenDownloads = { navController.navigate(DOWNLOADS_ROUTE) }
                 )
             }
 
-            composable(BROWSER_ROUTE) {
-                BrowserScreen(onBack = { navController.popBackStack() })
+            composable(DOWNLOADS_ROUTE) {
+                DownloadsScreen(
+                    repository = repository,
+                    onBack = { navController.popBackStack() },
+                    onOpenDetail = { mangaId -> navController.navigate(Screen.Detail.createRoute(mangaId)) }
+                )
+            }
+
+            composable(
+                route = "$BROWSER_ROUTE?url={url}",
+                arguments = listOf(navArgument("url") { type = NavType.StringType; nullable = true; defaultValue = null })
+            ) { backStackEntry ->
+                BrowserScreen(
+                    onBack = { navController.popBackStack() },
+                    initialUrl = backStackEntry.arguments?.getString("url")
+                )
             }
 
             composable(
@@ -172,7 +190,8 @@ fun AbdoManhwaNavHost(
                         navController.navigate(Screen.Reader.createRoute(mangaId, chapterId))
                     },
                     onEdit = { navController.navigate(Screen.AddManga.createRoute(mangaId)) },
-                    onAddChapters = { navController.navigate(Screen.AddManga.createRoute(mangaId)) }
+                    onAddChapters = { navController.navigate(Screen.AddManga.createRoute(mangaId)) },
+                    onOpenSource = { url -> navController.navigate("$BROWSER_ROUTE?url=" + Uri.encode(url)) }
                 )
             }
 

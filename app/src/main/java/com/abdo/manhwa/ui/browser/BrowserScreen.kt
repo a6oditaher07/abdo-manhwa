@@ -77,13 +77,13 @@ private data class ReaderDraft(
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrowserScreen(onBack: () -> Unit) {
+fun BrowserScreen(onBack: () -> Unit, initialUrl: String? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("abdo_browser", Context.MODE_PRIVATE) }
 
     var homeUrl by remember { mutableStateOf(prefs.getString("home", "") ?: "") }
-    var urlText by remember { mutableStateOf(homeUrl) }
+    var urlText by remember { mutableStateOf(initialUrl ?: homeUrl) }
     var progress by remember { mutableStateOf(0) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
@@ -96,7 +96,7 @@ fun BrowserScreen(onBack: () -> Unit) {
     val snackbarHost = remember { SnackbarHostState() }
     var showSheet by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
-    var showHomeDialog by remember { mutableStateOf(homeUrl.isEmpty()) }
+    var showHomeDialog by remember { mutableStateOf(homeUrl.isEmpty() && initialUrl == null) }
     var adBlock by remember { mutableStateOf(AdBlocker.load(context)) }
     var popupBlock by remember { mutableStateOf(AdBlocker.popupEnabled) }
     var showHosts by remember { mutableStateOf(false) }
@@ -536,7 +536,8 @@ fun BrowserScreen(onBack: () -> Unit) {
                         }
                     }
                     webView = this
-                    if (homeUrl.isNotEmpty()) loadUrl(homeUrl)
+                    val start = initialUrl ?: homeUrl
+                    if (start.isNotEmpty()) loadUrl(start)
                 }
             }
         )
