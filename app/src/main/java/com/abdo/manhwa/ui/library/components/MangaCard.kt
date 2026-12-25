@@ -11,7 +11,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,7 +43,7 @@ fun MangaCard(
 ) {
     val progress = if (item.totalChapters > 0) item.readChapters / item.totalChapters.toFloat() else 0f
     val colors = rememberCoverColors(item.manga.coverPath)
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(com.abdo.manhwa.ui.theme.Appearance.cardCorner.dp)
 
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -84,7 +84,7 @@ fun MangaCard(
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Filled.AutoStories,
+                    imageVector = Icons.Rounded.AutoStories,
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.25f),
                     modifier = Modifier.align(Alignment.Center).size(40.dp)

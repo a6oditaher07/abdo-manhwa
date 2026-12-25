@@ -18,8 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -160,8 +160,8 @@ fun DetailScreen(
                 title = { Text(if (selectionMode) "${selected.size} محدد" else (manga?.title ?: "")) },
                 navigationIcon = {
                     IconButton(onClick = { if (selectionMode) selected.clear() else onBack() }) {
-                        if (selectionMode) Icon(Icons.Filled.Close, contentDescription = "إلغاء التحديد")
-                        else Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
+                        if (selectionMode) Icon(Icons.Rounded.Close, contentDescription = "إلغاء التحديد")
+                        else Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
                     }
                 },
                 actions = {
@@ -169,21 +169,21 @@ fun DetailScreen(
                         IconButton(onClick = {
                             selected.clear()
                             selected.addAll(state.chapters.map { it.id })
-                        }) { Icon(Icons.Filled.SelectAll, contentDescription = "تحديد الكل") }
+                        }) { Icon(Icons.Rounded.SelectAll, contentDescription = "تحديد الكل") }
                         IconButton(onClick = {
                             redownload(state.chapters.filter { it.id in selected })
                             selected.clear()
-                        }) { Icon(Icons.Filled.Refresh, contentDescription = "إعادة تحميل المحدد") }
+                        }) { Icon(Icons.Rounded.Refresh, contentDescription = "إعادة تحميل المحدد") }
                         IconButton(onClick = { confirmDeleteSelected = true }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "حذف المحدد", tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.Rounded.Delete, contentDescription = "حذف المحدد", tint = MaterialTheme.colorScheme.error)
                         }
                         return@TopAppBar
                     }
                     IconButton(onClick = onEdit) {
-                        Icon(Icons.Filled.Edit, contentDescription = "تعديل")
+                        Icon(Icons.Rounded.Edit, contentDescription = "تعديل")
                     }
                     IconButton(onClick = { confirmDelete = true }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
+                        Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -308,7 +308,7 @@ fun DetailScreen(
                         contentColor = Color.White
                     )
                 ) {
-                    Icon(Icons.Filled.OpenInBrowser, contentDescription = null)
+                    Icon(Icons.Rounded.OpenInBrowser, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("صفحة المصدر")
                 }
@@ -321,7 +321,7 @@ fun DetailScreen(
                     border = BorderStroke(1.5.dp, NeonCyan),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonCyan)
                 ) {
-                    Icon(Icons.Filled.CloudDownload, contentDescription = null)
+                    Icon(Icons.Rounded.CloudDownload, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("تحميل الفصول")
                 }
@@ -334,7 +334,7 @@ fun DetailScreen(
                     border = BorderStroke(1.5.dp, cover.accent.copy(alpha = 0.7f)),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cover.accent)
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Icon(Icons.Rounded.Add, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("إضافة فصول جديدة")
                 }
@@ -424,7 +424,7 @@ fun DetailScreen(
                     headlineContent = { Text(if (isStarred) "إزالة النجمة" else "إضافة نجمة") },
                     leadingContent = {
                         Icon(
-                            if (isStarred) Icons.Filled.StarBorder else Icons.Filled.Star,
+                            if (isStarred) Icons.Rounded.StarBorder else Icons.Rounded.Star,
                             contentDescription = null,
                             tint = Color(0xFFFFC107)
                         )
@@ -436,7 +436,7 @@ fun DetailScreen(
                 )
                 ListItem(
                     headlineContent = { Text("إعادة تحميل هذا الفصل") },
-                    leadingContent = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                    leadingContent = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
                     modifier = Modifier.clickable {
                         redownload(listOf(chapter))
                         menuChapter = null
@@ -444,7 +444,7 @@ fun DetailScreen(
                 )
                 ListItem(
                     headlineContent = { Text("تحديد متعدد") },
-                    leadingContent = { Icon(Icons.Filled.CheckCircle, contentDescription = null) },
+                    leadingContent = { Icon(Icons.Rounded.CheckCircle, contentDescription = null) },
                     modifier = Modifier.clickable {
                         selected.clear()
                         selected.add(chapter.id)
@@ -453,7 +453,7 @@ fun DetailScreen(
                 )
                 ListItem(
                     headlineContent = { Text("حذف هذا الفصل", color = MaterialTheme.colorScheme.error) },
-                    leadingContent = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                    leadingContent = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                     modifier = Modifier.clickable {
                         deleteChapter = chapter
                         menuChapter = null
@@ -551,7 +551,7 @@ private fun ChapterRow(
             Spacer(modifier = Modifier.width(4.dp))
         }
         if (starred) {
-            Icon(Icons.Filled.Star, contentDescription = "مميّز", tint = Color(0xFFFFC107))
+            Icon(Icons.Rounded.Star, contentDescription = "مميّز", tint = Color(0xFFFFC107))
             Spacer(modifier = Modifier.width(8.dp))
         }
         Text(chapter.title, color = Color.White, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -565,7 +565,7 @@ private fun ChapterRow(
             )
         }
         if (chapter.isRead) {
-            Icon(Icons.Filled.CheckCircle, contentDescription = "مقروء", tint = accent)
+            Icon(Icons.Rounded.CheckCircle, contentDescription = "مقروء", tint = accent)
         } else if (chapter.scrollPercent > 0f) {
             Text("${(chapter.scrollPercent * 100).toInt()}%", color = NeonCyan, style = MaterialTheme.typography.labelSmall)
         }

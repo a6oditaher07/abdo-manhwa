@@ -8,12 +8,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,8 +30,8 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.abdo.manhwa.data.local.entity.MangaEntity
 
-private val BarBg = Color(0xFF120A33)
-private val Cyan = Color(0xFF22E4FF)
+private val BarBg: Color get() = com.abdo.manhwa.ui.theme.SurfaceDark
+private val Cyan: Color get() = com.abdo.manhwa.ui.theme.NeonCyan
 private val Violet = Color(0xFFFF2E88)
 
 /**
@@ -55,11 +55,11 @@ fun AbdoMainBar(
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BarItem(Modifier.weight(1f), Icons.Filled.Home, "الرئيسية", homeSelected, onHome)
+            BarItem(Modifier.weight(1f), Icons.Rounded.Home, "الرئيسية", homeSelected, onHome)
             Spacer(modifier = Modifier.width(84.dp)) // مكان الكرة
             Row(modifier = Modifier.weight(1f)) {
-                BarItem(Modifier.weight(1f), Icons.Filled.Download, "التحميلات", false, onDownloads)
-                BarItem(Modifier.weight(1f), Icons.Filled.Search, "بحث", false, onSearch)
+                BarItem(Modifier.weight(1f), Icons.Rounded.Download, "التحميلات", false, onDownloads)
+                BarItem(Modifier.weight(1f), Icons.Rounded.Search, "بحث", false, onSearch)
             }
         }
 
@@ -76,7 +76,7 @@ fun AbdoMainBar(
                 .clickable(onClick = onOrb),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Filled.GridView, contentDescription = "تابع القراءة", tint = Cyan, modifier = Modifier.size(30.dp))
+            Icon(Icons.Rounded.GridView, contentDescription = "تابع القراءة", tint = Cyan, modifier = Modifier.size(30.dp))
         }
     }
 }
@@ -151,7 +151,7 @@ fun ContinueReadingPopup(
                                         .border(1.5.dp, Cyan, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Filled.PlayArrow, contentDescription = "متابعة", tint = Cyan)
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = "متابعة", tint = Cyan)
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -209,7 +209,7 @@ fun ContinueReadingPopup(
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = "إغلاق", tint = Color.White)
+                    Icon(Icons.Rounded.Close, contentDescription = "إغلاق", tint = Color.White)
                 }
             }
         }

@@ -14,9 +14,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -204,14 +204,14 @@ fun MangaSyncDialog(manga: MangaEntity, onDismiss: () -> Unit) {
                                                 t == null -> IconButton(onClick = {
                                                     ensureNotificationPermission()
                                                     DownloadCenter.downloadChapters(manga.title, r, listOf(ch))
-                                                }) { Icon(Icons.Filled.Download, contentDescription = "تحميل") }
+                                                }) { Icon(Icons.Rounded.Download, contentDescription = "تحميل") }
 
                                                 t.status == DlStatus.DONE ->
-                                                    Icon(Icons.Filled.CheckCircle, contentDescription = "تم", tint = MaterialTheme.colorScheme.primary)
+                                                    Icon(Icons.Rounded.CheckCircle, contentDescription = "تم", tint = MaterialTheme.colorScheme.primary)
 
                                                 t.status == DlStatus.FAILED -> IconButton(onClick = {
                                                     DownloadCenter.resume(t.key)
-                                                }) { Icon(Icons.Filled.Refresh, contentDescription = "إعادة", tint = MaterialTheme.colorScheme.error) }
+                                                }) { Icon(Icons.Rounded.Refresh, contentDescription = "إعادة", tint = MaterialTheme.colorScheme.error) }
 
                                                 t.status == DlStatus.PAUSED ->
                                                     Text("متوقف", style = MaterialTheme.typography.labelSmall)

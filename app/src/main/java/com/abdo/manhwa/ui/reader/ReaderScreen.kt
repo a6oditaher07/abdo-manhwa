@@ -20,7 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -370,7 +370,7 @@ fun ReaderScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = "رجوع", tint = Color.White)
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "رجوع", tint = Color.White)
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(state.manga?.title ?: "", color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1)
@@ -384,7 +384,7 @@ fun ReaderScreen(
                     viewModel.nextChapterId()?.let { goToChapter(it) }
                 }, enabled = state.hasNext) {
                     Icon(
-                        Icons.Filled.ChevronRight,
+                        Icons.Rounded.ChevronRight,
                         contentDescription = "تخطّي إلى الفصل التالي",
                         tint = if (state.hasNext) Color.White else Color.White.copy(alpha = 0.3f)
                     )
@@ -408,7 +408,7 @@ fun ReaderScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    if (isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                    if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     contentDescription = "المفضّلة",
                     tint = if (isFavorite) Color(0xFFFFC107) else Color.White,
                     modifier = Modifier.size(18.dp)
@@ -444,7 +444,7 @@ fun ReaderScreen(
                     IconButton(onClick = {
                         viewModel.previousChapterId()?.let { goToChapter(it) }
                     }, enabled = state.hasPrevious) {
-                        Icon(Icons.Filled.ArrowForward, contentDescription = "الفصل السابق", tint = if (state.hasPrevious) Color.White else Color.White.copy(alpha = 0.3f))
+                        Icon(Icons.Rounded.ArrowForward, contentDescription = "الفصل السابق", tint = if (state.hasPrevious) Color.White else Color.White.copy(alpha = 0.3f))
                     }
 
                     Row(
@@ -471,7 +471,7 @@ fun ReaderScreen(
                     IconButton(onClick = {
                         viewModel.nextChapterId()?.let { goToChapter(it) }
                     }, enabled = state.hasNext) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "الفصل التالي", tint = if (state.hasNext) Color.White else Color.White.copy(alpha = 0.3f))
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = "الفصل التالي", tint = if (state.hasNext) Color.White else Color.White.copy(alpha = 0.3f))
                     }
                 }
 
@@ -506,14 +506,14 @@ fun ReaderScreen(
 
                 // شريط السطوع
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.BrightnessLow, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
+                    Icon(Icons.Rounded.BrightnessLow, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
                     Slider(
                         value = if (brightness < 0f) 0.5f else brightness,
                         onValueChange = { viewModel.setBrightness(it) },
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                         colors = SliderDefaults.colors(thumbColor = AccentPrimary, activeTrackColor = AccentPrimary)
                     )
-                    Icon(Icons.Filled.BrightnessHigh, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
+                    Icon(Icons.Rounded.BrightnessHigh, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
                     Text(
                         "${(if (brightness < 0f) 50 else (brightness * 100).toInt())}%",
                         color = Color.White.copy(alpha = 0.7f),
@@ -531,12 +531,12 @@ fun ReaderScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Filled.Tune, contentDescription = "إعدادات القراءة", tint = Color.White)
+                        Icon(Icons.Rounded.Tune, contentDescription = "إعدادات القراءة", tint = Color.White)
                     }
 
                     IconButton(onClick = { viewModel.setEyeComfort(!eyeComfort) }) {
                         Icon(
-                            Icons.Filled.Visibility,
+                            Icons.Rounded.Visibility,
                             contentDescription = "وضع راحة العين",
                             tint = if (eyeComfort) AccentPrimary else Color.White
                         )
@@ -546,12 +546,12 @@ fun ReaderScreen(
                         isLocked = true
                         viewModel.setControlsVisible(false)
                     }) {
-                        Icon(Icons.Filled.Lock, contentDescription = "قفل أدوات التحكم", tint = Color.White)
+                        Icon(Icons.Rounded.Lock, contentDescription = "قفل أدوات التحكم", tint = Color.White)
                     }
 
                     IconButton(onClick = { toggleAutoScroll() }) {
                         Icon(
-                            if (autoOn) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            if (autoOn) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = "تمرير تلقائي",
                             tint = if (autoOn) AccentPrimary else Color.White
                         )
@@ -563,7 +563,7 @@ fun ReaderScreen(
                             showChapterList = true
                         }
                     }) {
-                        Icon(Icons.Filled.FormatListBulleted, contentDescription = "قائمة الفصول", tint = Color.White)
+                        Icon(Icons.Rounded.FormatListBulleted, contentDescription = "قائمة الفصول", tint = Color.White)
                     }
                 }
             }
@@ -582,7 +582,7 @@ fun ReaderScreen(
                     .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
                     .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
-                Icon(Icons.Filled.LockOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+                Icon(Icons.Rounded.LockOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
                 Spacer(modifier = Modifier.height(6.dp))
                 Text("اضغط مرة أخرى لإلغاء القفل", color = Color.White, style = MaterialTheme.typography.bodySmall)
             }
@@ -625,7 +625,7 @@ private fun LazyColumnChapters(
             ListItem(
                 headlineContent = { Text(chapter.title, color = if (chapter.id == currentChapterId) AccentPrimary else Color.White) },
                 trailingContent = {
-                    if (chapter.isRead) Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = AccentPrimary)
+                    if (chapter.isRead) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = AccentPrimary)
                 },
                 modifier = Modifier.clickable { onSelect(chapter.id) }
             )
@@ -637,7 +637,7 @@ private fun LazyColumnChapters(
 private fun ReaderErrorContent(onBack: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Filled.ErrorOutline, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(56.dp))
+            Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(56.dp))
             Spacer(modifier = Modifier.height(12.dp))
             Text("تعذّر فتح هذا الفصل", color = Color.White, style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(4.dp))

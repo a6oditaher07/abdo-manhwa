@@ -1,8 +1,8 @@
 package com.abdo.manhwa.ui.common
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.LibraryBooks
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.LibraryBooks
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import com.abdo.manhwa.ui.theme.AccentPrimary
@@ -16,7 +16,7 @@ fun AbdoBottomNavBar(selected: BottomTab, onSelect: (BottomTab) -> Unit) {
         NavigationBarItem(
             selected = selected == BottomTab.Library,
             onClick = { onSelect(BottomTab.Library) },
-            icon = { Icon(Icons.Filled.LibraryBooks, contentDescription = "المكتبة") },
+            icon = { Icon(Icons.Rounded.LibraryBooks, contentDescription = "المكتبة") },
             label = { Text("المكتبة") },
             colors = NavigationBarItemDefaults.colors(
                 selectedIconColor = AccentPrimary,
@@ -27,7 +27,7 @@ fun AbdoBottomNavBar(selected: BottomTab, onSelect: (BottomTab) -> Unit) {
         NavigationBarItem(
             selected = selected == BottomTab.AddManga,
             onClick = { onSelect(BottomTab.AddManga) },
-            icon = { Icon(Icons.Filled.AutoStories, contentDescription = "إضافة مانهوا") },
+            icon = { Icon(Icons.Rounded.AutoStories, contentDescription = "إضافة مانهوا") },
             label = { Text("إضافة مانهوا") },
             colors = NavigationBarItemDefaults.colors(
                 selectedIconColor = AccentPrimary,

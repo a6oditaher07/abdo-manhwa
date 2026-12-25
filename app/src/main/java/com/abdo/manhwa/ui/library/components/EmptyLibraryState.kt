@@ -2,7 +2,7 @@ package com.abdo.manhwa.ui.library.components
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -24,7 +24,7 @@ fun EmptyLibraryState(onAddManga: () -> Unit, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.Center
     ) {
         Icon(
-            imageVector = Icons.Filled.AutoStories,
+            imageVector = Icons.Rounded.AutoStories,
             contentDescription = null,
             tint = AccentPrimary.copy(alpha = 0.7f),
             modifier = Modifier.size(80.dp)

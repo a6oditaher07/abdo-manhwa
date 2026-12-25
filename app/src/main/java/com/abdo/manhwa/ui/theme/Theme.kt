@@ -11,7 +11,7 @@ import androidx.core.view.WindowCompat
 private val Color_OnAccent = androidx.compose.ui.graphics.Color(0xFF14041F)
 
 // التطبيق يعتمد الوضع الداكن افتراضياً دائماً كما طلب المستخدم
-private val DarkScheme = darkColorScheme(
+private fun darkScheme() = darkColorScheme(
     primary = AccentPrimary,
     onPrimary = Color_OnAccent,
     primaryContainer = AccentPrimaryVariant,
@@ -40,8 +40,8 @@ fun AbdoManhwaTheme(content: @Composable () -> Unit) {
     }
 
     MaterialTheme(
-        colorScheme = DarkScheme,
-        typography = AppTypography,
+        colorScheme = darkScheme(),
+        typography = appTypography(Appearance.font),
         content = content
     )
 }

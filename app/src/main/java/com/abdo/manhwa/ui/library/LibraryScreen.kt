@@ -1,5 +1,6 @@
 package com.abdo.manhwa.ui.library
 
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -7,12 +8,12 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.PostAdd
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.PostAdd
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import com.abdo.manhwa.ui.theme.BackgroundDark
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
+    onAppearance: () -> Unit = {},
     viewModel: LibraryViewModel,
     onOpenDetail: (Long) -> Unit,
     onContinueReading: (Long, Long) -> Unit,
@@ -57,7 +59,7 @@ fun LibraryScreen(
     }
 
     Scaffold(
-        containerColor = BackgroundDark,
+        containerColor = Color.Transparent,
         bottomBar = {
             AbdoMainBar(
                 homeSelected = true,
@@ -73,14 +75,15 @@ fun LibraryScreen(
             TopAppBar(
                 title = { Text("مكتبتي", color = Color.White) },
                 actions = {
+                    IconButton(onClick = onAppearance) { Icon(Icons.Rounded.Palette, contentDescription = "المظهر", tint = Color.White) }
                     IconButton(onClick = onAddManga) {
-                        Icon(Icons.Filled.PostAdd, contentDescription = "إضافة مانهوا", tint = Color.White)
+                        Icon(Icons.Rounded.PostAdd, contentDescription = "إضافة مانهوا", tint = Color.White)
                     }
                     IconButton(onClick = onOpenBrowser) {
-                        Icon(Icons.Filled.Language, contentDescription = "المتصفح وتحميل الفصول", tint = Color.White)
+                        Icon(Icons.Rounded.Language, contentDescription = "المتصفح وتحميل الفصول", tint = Color.White)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = BackgroundDark)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
 
             OutlinedTextField(
@@ -88,7 +91,7 @@ fun LibraryScreen(
                 onValueChange = viewModel::onSearchQueryChange,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 placeholder = { Text("ابحث عن مانهوا...") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 singleLine = true,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
             )
@@ -148,7 +151,7 @@ fun LibraryScreen(
                 )
                 ListItem(
                     headlineContent = { Text("تعديل") },
-                    leadingContent = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                    leadingContent = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                     modifier = Modifier.clickableRow {
                         onEditManga(item.manga.id)
                         longPressedItem = null
@@ -156,7 +159,7 @@ fun LibraryScreen(
                 )
                 ListItem(
                     headlineContent = { Text("إضافة فصول") },
-                    leadingContent = { Icon(Icons.Filled.PostAdd, contentDescription = null) },
+                    leadingContent = { Icon(Icons.Rounded.PostAdd, contentDescription = null) },
                     modifier = Modifier.clickableRow {
                         onEditManga(item.manga.id)
                         longPressedItem = null
@@ -164,7 +167,7 @@ fun LibraryScreen(
                 )
                 ListItem(
                     headlineContent = { Text("تنزيل الفصول") },
-                    leadingContent = { Icon(Icons.Filled.CloudDownload, contentDescription = null) },
+                    leadingContent = { Icon(Icons.Rounded.CloudDownload, contentDescription = null) },
                     modifier = Modifier.clickableRow {
                         syncItem = item.manga
                         longPressedItem = null
@@ -172,7 +175,7 @@ fun LibraryScreen(
                 )
                 ListItem(
                     headlineContent = { Text("حذف المانهوا", color = MaterialTheme.colorScheme.error) },
-                    leadingContent = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                    leadingContent = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                     modifier = Modifier.clickableRow {
                         confirmDeleteItem = item.manga
                         longPressedItem = null

@@ -11,8 +11,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -102,17 +102,17 @@ fun DownloadsScreen(repository: MangaRepository, onBack: () -> Unit, onOpenDetai
     val totalBytes = groups.sumOf { it.bytes }
 
     Scaffold(
-        containerColor = BackgroundDark,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text("التحميلات", fontWeight = FontWeight.Black) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = BackgroundDark,
+                    containerColor = Color.Transparent,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White
                 )
@@ -317,7 +317,7 @@ private fun GroupCard(
                 }
             }
             Icon(
-                if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                 contentDescription = if (expanded) "طيّ" else "توسيع",
                 tint = Color.White
             )
@@ -371,15 +371,15 @@ private fun TaskRow(task: DlTask) {
         }
         if (task.status == DlStatus.PAUSED || task.status == DlStatus.FAILED) {
             IconButton(onClick = { DownloadCenter.resume(task.key) }) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = "استئناف", tint = NeonCyan)
+                Icon(Icons.Rounded.PlayArrow, contentDescription = "استئناف", tint = NeonCyan)
             }
         } else {
             IconButton(onClick = { DownloadCenter.pause(task.key) }) {
-                Icon(Icons.Filled.Pause, contentDescription = "إيقاف", tint = Color.White)
+                Icon(Icons.Rounded.Pause, contentDescription = "إيقاف", tint = Color.White)
             }
         }
         IconButton(onClick = { DownloadCenter.cancel(task.key) }) {
-            Icon(Icons.Filled.Close, contentDescription = "إلغاء", tint = OnSurfaceMuted)
+            Icon(Icons.Rounded.Close, contentDescription = "إلغاء", tint = OnSurfaceMuted)
         }
     }
 }

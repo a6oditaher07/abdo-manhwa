@@ -11,7 +11,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -74,7 +74,7 @@ fun AddMangaScreen(
                 title = { Text(if (state.isAddingChaptersOnly) "تعديل / إضافة فصول" else "إضافة مانهوا جديدة") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "رجوع")
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = "رجوع")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = BackgroundDark)
@@ -146,7 +146,7 @@ fun AddMangaScreen(
                         onClick = { chaptersPicker.launch(arrayOf("text/html")) },
                         colors = ButtonDefaults.buttonColors(containerColor = AccentPrimary)
                     ) {
-                        Icon(Icons.Filled.FileOpen, contentDescription = null)
+                        Icon(Icons.Rounded.FileOpen, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("اختيار الفصول (ملفات HTML)")
                     }
@@ -243,7 +243,7 @@ private fun ChapterPickedRow(
                     IconButton(onClick = {
                         onRename(editedTitle)
                         editing = false
-                    }) { Icon(Icons.Filled.Check, contentDescription = "حفظ") }
+                    }) { Icon(Icons.Rounded.Check, contentDescription = "حفظ") }
                 }
             )
         } else {
@@ -254,13 +254,13 @@ private fun ChapterPickedRow(
         }
 
         IconButton(onClick = onMoveUp, enabled = canMoveUp) {
-            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "تحريك لأعلى")
+            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "تحريك لأعلى")
         }
         IconButton(onClick = onMoveDown, enabled = canMoveDown) {
-            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "تحريك لأسفل")
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "تحريك لأسفل")
         }
         IconButton(onClick = onRemove) {
-            Icon(Icons.Filled.Close, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
+            Icon(Icons.Rounded.Close, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
         }
     }
 }

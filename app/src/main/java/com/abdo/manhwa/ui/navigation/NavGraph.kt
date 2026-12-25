@@ -32,6 +32,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
+import com.abdo.manhwa.ui.theme.Appearance
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
@@ -104,13 +105,16 @@ fun AbdoManhwaNavHost(
         }
         val navController = rememberNavController()
 
+        androidx.compose.foundation.layout.Box {
+        com.abdo.manhwa.ui.common.AnimatedBackdrop(androidx.compose.ui.Modifier.matchParentSize())
         NavHost(
             navController = navController,
             startDestination = Screen.Library.route,
-            enterTransition = { fadeIn(tween(280)) + slideInHorizontally(tween(320)) { it / 10 } },
-            exitTransition = { fadeOut(tween(160)) },
-            popEnterTransition = { fadeIn(tween(260)) },
-            popExitTransition = { fadeOut(tween(200)) + slideOutHorizontally(tween(280)) { it / 10 } }
+            // انتقال صفحات جنباً إلى جنب (يتوقف عند إيقاف الحركة)
+            enterTransition = { if (Appearance.motion == 0) fadeIn(tween(0)) else fadeIn(tween(280)) + slideInHorizontally(tween(360)) { -it / 4 } },
+            exitTransition = { if (Appearance.motion == 0) fadeOut(tween(0)) else fadeOut(tween(180)) + slideOutHorizontally(tween(360)) { it / 4 } },
+            popEnterTransition = { if (Appearance.motion == 0) fadeIn(tween(0)) else fadeIn(tween(280)) + slideInHorizontally(tween(360)) { it / 4 } },
+            popExitTransition = { if (Appearance.motion == 0) fadeOut(tween(0)) else fadeOut(tween(180)) + slideOutHorizontally(tween(360)) { -it / 4 } }
         ) {
 
             composable(Screen.Splash.route) {
@@ -126,6 +130,7 @@ fun AbdoManhwaNavHost(
                     factory = AppViewModelFactory(repository, settingsDataStore) { repo, _ -> LibraryViewModel(repo) }
                 )
                 LibraryScreen(
+                    onAppearance = { navController.navigate("appearance") },
                     viewModel = vm,
                     onOpenDetail = { mangaId -> navController.navigate(Screen.Detail.createRoute(mangaId)) },
                     onContinueReading = { mangaId, chapterId ->
@@ -136,6 +141,10 @@ fun AbdoManhwaNavHost(
                     onOpenBrowser = { navController.navigate(BROWSER_ROUTE) },
                     onOpenDownloads = { navController.navigate(DOWNLOADS_ROUTE) }
                 )
+            }
+
+            composable("appearance") {
+                com.abdo.manhwa.ui.appearance.AppearanceScreen(onBack = { navController.popBackStack() })
             }
 
             composable(DOWNLOADS_ROUTE) {
@@ -219,6 +228,7 @@ fun AbdoManhwaNavHost(
                     }
                 )
             }
+        }
         }
     }
 }

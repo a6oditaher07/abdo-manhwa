@@ -14,9 +14,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -58,9 +58,9 @@ fun ReaderSettingsSheet(
                 .padding(bottom = 32.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "إغلاق", tint = Color.White) }
+                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "إغلاق", tint = Color.White) }
                 TextButton(onClick = { ReaderPrefs.reset() }) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
                     Spacer(Modifier.width(4.dp))
                     Text("الافتراضي", color = Color.White.copy(alpha = 0.7f))
                 }
@@ -95,7 +95,7 @@ fun ReaderSettingsSheet(
                                         .clickable { ReaderPrefs.update { it.copy(background = i) } },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    if (settings.background == i) Icon(Icons.Filled.Check, contentDescription = null, tint = Cyan)
+                                    if (settings.background == i) Icon(Icons.Rounded.Check, contentDescription = null, tint = Cyan)
                                 }
                                 Text(name, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
                             }

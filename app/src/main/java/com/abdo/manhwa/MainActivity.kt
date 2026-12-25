@@ -19,6 +19,7 @@ class MainActivity : ComponentActivity() {
 
         val app = application as ManhwaApplication
 
+        com.abdo.manhwa.ui.theme.Appearance.load(applicationContext)
         setContent {
             AbdoManhwaTheme {
                 AbdoManhwaNavHost(

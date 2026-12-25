@@ -27,7 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -254,7 +254,7 @@ fun BrowserScreen(onBack: () -> Unit, initialUrl: String? = null) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.Close, contentDescription = "إغلاق المتصفح", tint = Color.White)
+                        Icon(Icons.Rounded.Close, contentDescription = "إغلاق المتصفح", tint = Color.White)
                     }
                     OutlinedTextField(
                         value = urlText,
@@ -266,16 +266,16 @@ fun BrowserScreen(onBack: () -> Unit, initialUrl: String? = null) {
                         keyboardActions = KeyboardActions(onGo = { load(urlText) })
                     )
                     IconButton(onClick = { webView?.reload() }) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "تحديث", tint = Color.White)
+                        Icon(Icons.Rounded.Refresh, contentDescription = "تحديث", tint = Color.White)
                     }
                     Box {
                         IconButton(onClick = { showMenu = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "المزيد", tint = Color.White)
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "المزيد", tint = Color.White)
                         }
                         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                             DropdownMenuItem(
                                 text = { Text("الصفحة الرئيسية") },
-                                leadingIcon = { Icon(Icons.Filled.Home, contentDescription = null) },
+                                leadingIcon = { Icon(Icons.Rounded.Home, contentDescription = null) },
                                 onClick = {
                                     showMenu = false
                                     if (homeUrl.isEmpty()) showHomeDialog = true else load(homeUrl)
@@ -283,7 +283,7 @@ fun BrowserScreen(onBack: () -> Unit, initialUrl: String? = null) {
                             )
                             DropdownMenuItem(
                                 text = { Text("تثبيت هذه الصفحة كرئيسية") },
-                                leadingIcon = { Icon(Icons.Filled.Bookmark, contentDescription = null) },
+                                leadingIcon = { Icon(Icons.Rounded.Bookmark, contentDescription = null) },
                                 onClick = {
                                     showMenu = false
                                     val current = webView?.url ?: urlText
@@ -296,7 +296,7 @@ fun BrowserScreen(onBack: () -> Unit, initialUrl: String? = null) {
                             )
                             DropdownMenuItem(
                                 text = { Text((if (adBlock) "مانع الإعلانات: مفعّل" else "مانع الإعلانات: متوقف") + " (حُجب ${AdBlocker.blockedCount})") },
-                                leadingIcon = { Icon(Icons.Filled.Block, contentDescription = null) },
+                                leadingIcon = { Icon(Icons.Rounded.Block, contentDescription = null) },
                                 trailingIcon = {
                                     Switch(checked = adBlock, onCheckedChange = null)
                                 },
@@ -314,7 +314,7 @@ fun BrowserScreen(onBack: () -> Unit, initialUrl: String? = null) {
                             )
                             DropdownMenuItem(
                                 text = { Text(if (popupBlock) "مانع النوافذ المنبثقة: مفعّل" else "مانع النوافذ المنبثقة: متوقف") },
-                                leadingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
+                                leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null) },
                                 trailingIcon = { Switch(checked = popupBlock, onCheckedChange = null) },
                                 onClick = {
                                     showMenu = false
@@ -329,7 +329,7 @@ fun BrowserScreen(onBack: () -> Unit, initialUrl: String? = null) {
                             )
                             DropdownMenuItem(
                                 text = { Text("نطاقات الصفحة (حجب يدوي)") },
-                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                                 onClick = {
                                     showMenu = false
                                     showHosts = true
@@ -337,7 +337,7 @@ fun BrowserScreen(onBack: () -> Unit, initialUrl: String? = null) {
                             )
                             DropdownMenuItem(
                                 text = { Text("إعادة فحص الصفحة") },
-                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                                 onClick = {
                                     showMenu = false
                                     scanPage()
@@ -345,7 +345,7 @@ fun BrowserScreen(onBack: () -> Unit, initialUrl: String? = null) {
                             )
                             DropdownMenuItem(
                                 text = { Text("نسخ تقرير الفحص") },
-                                leadingIcon = { Icon(Icons.Filled.BugReport, contentDescription = null) },
+                                leadingIcon = { Icon(Icons.Rounded.BugReport, contentDescription = null) },
                                 onClick = {
                                     showMenu = false
                                     val report = listOfNotNull(
@@ -406,7 +406,7 @@ fun BrowserScreen(onBack: () -> Unit, initialUrl: String? = null) {
                     containerColor = AccentPrimary,
                     icon = {
                         Icon(
-                            if (hereTask?.status == DlStatus.DONE) Icons.Filled.CheckCircle else Icons.Filled.Download,
+                            if (hereTask?.status == DlStatus.DONE) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
                             contentDescription = null
                         )
                     },
@@ -788,10 +788,10 @@ private fun ChapterSheet(
                 TextButton(onClick = onRescan) { Text("إعادة الفحص") }
                 Spacer(modifier = Modifier.weight(1f))
                 IconButton(onClick = { DownloadCenter.pauseAll() }) {
-                    Icon(Icons.Filled.Pause, contentDescription = "إيقاف الكل")
+                    Icon(Icons.Rounded.Pause, contentDescription = "إيقاف الكل")
                 }
                 IconButton(onClick = { DownloadCenter.resumeAll() }) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = "استئناف الكل")
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = "استئناف الكل")
                 }
             }
 
@@ -886,31 +886,31 @@ private fun ChapterRow(
 
             if (task == null) {
                 if (inLibrary) {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = AccentPrimary)
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = AccentPrimary)
                 } else {
                     IconButton(onClick = onDownload) {
-                        Icon(Icons.Filled.Download, contentDescription = "تحميل الفصل", tint = AccentPrimary)
+                        Icon(Icons.Rounded.Download, contentDescription = "تحميل الفصل", tint = AccentPrimary)
                     }
                 }
             } else {
                 when (task.status) {
                     DlStatus.QUEUED, DlStatus.EXTRACTING, DlStatus.DOWNLOADING -> {
                         IconButton(onClick = { DownloadCenter.pause(task.key) }) {
-                            Icon(Icons.Filled.Pause, contentDescription = "إيقاف مؤقت")
+                            Icon(Icons.Rounded.Pause, contentDescription = "إيقاف مؤقت")
                         }
                         IconButton(onClick = { DownloadCenter.cancel(task.key) }) {
-                            Icon(Icons.Filled.Close, contentDescription = "إلغاء")
+                            Icon(Icons.Rounded.Close, contentDescription = "إلغاء")
                         }
                     }
                     DlStatus.PAUSED, DlStatus.FAILED -> {
                         IconButton(onClick = { DownloadCenter.resume(task.key) }) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = "استئناف")
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = "استئناف")
                         }
                         IconButton(onClick = { DownloadCenter.cancel(task.key) }) {
-                            Icon(Icons.Filled.Close, contentDescription = "إلغاء")
+                            Icon(Icons.Rounded.Close, contentDescription = "إلغاء")
                         }
                     }
-                    DlStatus.DONE -> Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = AccentPrimary)
+                    DlStatus.DONE -> Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = AccentPrimary)
                 }
             }
         }
