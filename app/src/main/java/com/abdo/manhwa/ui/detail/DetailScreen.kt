@@ -259,6 +259,13 @@ fun DetailScreen(
                         )
                     }
                 }
+                item {
+                    // زرّا المصدر ظاهران دائماً: فحص وتحميل الفصول، وفتح صفحة المانهوا في الموقع
+                    Row(Modifier.riseIn(270, intro).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SourceButton(Icons.Rounded.CloudDownload, "تحميل الفصول", G.Teal, Modifier.weight(1f)) { syncOpen = true }
+                        SourceButton(Icons.Rounded.OpenInBrowser, "صفحة المصدر", G.Violet, Modifier.weight(1f)) { openSource() }
+                    }
+                }
                 if (manga.description.isNotBlank()) {
                     item {
                         Column(Modifier.riseIn(300, intro).fillMaxWidth().glass(color = Color(0xE6242D3C)).padding(18.dp)) {
@@ -464,6 +471,19 @@ fun DetailScreen(
                 TextButton(onClick = { confirmDelete = false }) { Text("إلغاء") }
             }
         )
+    }
+}
+
+@Composable
+private fun SourceButton(icon: ImageVector, label: String, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier.height(52.dp).glass(shape, Color(0xE6242D3C)).border(1.dp, tint.copy(alpha = 0.7f), shape).clickable(onClick = onClick),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
