@@ -21,6 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.abdo.manhwa.ui.glass.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,7 +54,10 @@ fun ReaderScreen(
     mangaId: Long,
     chapterId: Long,
     onBack: () -> Unit,
-    onNavigateToChapter: (Long) -> Unit
+    onNavigateToChapter: (Long) -> Unit,
+    onOpenLibrary: () -> Unit = {},
+    onOpenDetail: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val activity = context.findActivity()
@@ -354,75 +360,60 @@ fun ReaderScreen(
             }
         }
 
-        // ───── الشريط العلوي: رجوع، العنوان، الفصل الحالي، وسهم تخطّي سريع للفصل التالي ─────
+        fun openChapterList() {
+            scope.launch {
+                chapterListData = viewModel.chaptersForQuickJump()
+                showChapterList = true
+            }
+        }
+        val panel = Color(0xE6343B48)
+        val panelShape = RoundedCornerShape(24.dp)
+
+        // ───── الشريط العلوي ─────
         AnimatedVisibility(
             visible = barsVisible,
             enter = slideInVertically { -it },
             exit = slideOutVertically { -it },
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
+            val isFavorite = state.manga?.isFavorite == true
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .statusBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                modifier = Modifier.statusBarsPadding().padding(12.dp).fillMaxWidth().glass(panelShape, panel).padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = "رجوع", tint = Color.White)
-                }
+                GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع", onBack, size = 42.dp)
+                Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(state.manga?.title ?: "", color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                    Text(state.chapter?.title ?: "", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+                    Text(state.chapter?.title ?: "", color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    Text(state.manga?.title ?: "", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
                 if (readerSettings.showClockBattery) {
                     ReaderClockBattery()
                     Spacer(modifier = Modifier.width(6.dp))
                 }
-                IconButton(onClick = {
-                    viewModel.nextChapterId()?.let { goToChapter(it) }
-                }, enabled = state.hasNext) {
-                    Icon(
-                        Icons.Rounded.ChevronRight,
-                        contentDescription = "تخطّي إلى الفصل التالي",
-                        tint = if (state.hasNext) Color.White else Color.White.copy(alpha = 0.3f)
-                    )
-                }
+                ToolButton(Icons.Rounded.Visibility, "راحة العين", eyeComfort) { viewModel.setEyeComfort(!eyeComfort) }
+                ToolButton(if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "المفضلة", false) { viewModel.toggleFavorite() }
             }
         }
 
-        // ───── زر المفضّلة العائم (نجمة) على جانب الشاشة ─────
+        // ───── لسان الاختصارات على جانب الشاشة ─────
         AnimatedVisibility(
             visible = barsVisible,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp)
+            modifier = Modifier.align(Alignment.CenterStart)
         ) {
-            val isFavorite = state.manga?.isFavorite == true
-            Row(
-                modifier = Modifier
-                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))
-                    .clickable { viewModel.toggleFavorite() }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                Modifier.glass(RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp, topStart = 22.dp, bottomStart = 22.dp), panel).padding(vertical = 6.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(
-                    if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                    contentDescription = "المفضّلة",
-                    tint = if (isFavorite) Color(0xFFFFC107) else Color.White,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    "المفضلة",
-                    color = if (isFavorite) Color(0xFFFFC107) else Color.White,
-                    style = MaterialTheme.typography.labelSmall
-                )
+                ToolButton(Icons.Rounded.LibraryBooks, "المكتبة", false, onOpenLibrary)
+                ToolButton(Icons.Rounded.MenuBook, "الفصول", false, onOpenDetail)
+                ToolButton(Icons.Rounded.Download, "التحميلات", false, onOpenDownloads)
             }
         }
 
-        // ───── الشريط السفلي ─────
+        // ───── البطاقتان السفليتان ─────
         AnimatedVisibility(
             visible = barsVisible,
             enter = slideInVertically { it },
@@ -430,141 +421,66 @@ fun ReaderScreen(
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.6f))
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                modifier = Modifier.navigationBarsPadding().padding(12.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // صف التنقل بين الفصول
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = {
-                        viewModel.previousChapterId()?.let { goToChapter(it) }
-                    }, enabled = state.hasPrevious) {
-                        Icon(Icons.Rounded.ArrowForward, contentDescription = "الفصل السابق", tint = if (state.hasPrevious) Color.White else Color.White.copy(alpha = 0.3f))
+                Column(Modifier.fillMaxWidth().glass(panelShape, panel).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ToolButton(Icons.Rounded.ChevronRight, "السابق", false, enabled = state.hasPrevious, onClick = {
+                            viewModel.previousChapterId()?.let { goToChapter(it) }
+                        })
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Slider(
+                                value = sliderPercent,
+                                onValueChange = {
+                                    isDraggingSlider = true
+                                    sliderPercent = it
+                                },
+                                onValueChangeFinished = {
+                                    isDraggingSlider = false
+                                    val visibleId = state.chapter?.id
+                                    if (visibleId != null) {
+                                        webViewRef?.evaluateJavascript(
+                                            "window.__abdoSeek && window.__abdoSeek($visibleId, $sliderPercent);",
+                                            null
+                                        )
+                                    }
+                                },
+                                colors = SliderDefaults.colors(thumbColor = Color(0xFFC8E1EB), activeTrackColor = Color(0xFFC8E1EB))
+                            )
+                            Text(
+                                if (pageText.isNotEmpty()) "الصفحة \u2066$pageText\u2069" else "${(sliderPercent * 100).toInt()}%",
+                                color = Color(0xFFBCC3D1), style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        ToolButton(Icons.Rounded.ChevronLeft, "التالي", false, enabled = state.hasNext, onClick = {
+                            viewModel.nextChapterId()?.let { goToChapter(it) }
+                        })
                     }
-
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                scope.launch {
-                                    chapterListData = viewModel.chaptersForQuickJump()
-                                    showChapterList = true
-                                }
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            state.chapter?.title ?: "",
-                            color = Color.White,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1
+                    // شريط السطوع
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.BrightnessLow, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
+                        Slider(
+                            value = if (brightness < 0f) 0.5f else brightness,
+                            onValueChange = { viewModel.setBrightness(it) },
+                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                            colors = SliderDefaults.colors(thumbColor = AccentPrimary, activeTrackColor = AccentPrimary)
                         )
-                    }
-
-                    IconButton(onClick = {
-                        viewModel.nextChapterId()?.let { goToChapter(it) }
-                    }, enabled = state.hasNext) {
-                        Icon(Icons.Rounded.ArrowBack, contentDescription = "الفصل التالي", tint = if (state.hasNext) Color.White else Color.White.copy(alpha = 0.3f))
+                        Icon(Icons.Rounded.BrightnessHigh, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
                     }
                 }
-
-                // شريط موضع القراءة داخل الفصل
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Slider(
-                        value = sliderPercent,
-                        onValueChange = {
-                            isDraggingSlider = true
-                            sliderPercent = it
-                        },
-                        onValueChangeFinished = {
-                            isDraggingSlider = false
-                            val visibleId = state.chapter?.id
-                            if (visibleId != null) {
-                                webViewRef?.evaluateJavascript(
-                                    "window.__abdoSeek && window.__abdoSeek($visibleId, $sliderPercent);",
-                                    null
-                                )
-                            }
-                        },
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        colors = SliderDefaults.colors(thumbColor = AccentPrimary, activeTrackColor = AccentPrimary)
-                    )
-                    Text(
-                        if (pageText.isNotEmpty()) "\u2066$pageText\u2069" else "${(sliderPercent * 100).toInt()}%",
-                        color = Color.White.copy(alpha = 0.85f),
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.width(56.dp)
-                    )
-                }
-
-                // شريط السطوع
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.BrightnessLow, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
-                    Slider(
-                        value = if (brightness < 0f) 0.5f else brightness,
-                        onValueChange = { viewModel.setBrightness(it) },
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                        colors = SliderDefaults.colors(thumbColor = AccentPrimary, activeTrackColor = AccentPrimary)
-                    )
-                    Icon(Icons.Rounded.BrightnessHigh, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
-                    Text(
-                        "${(if (brightness < 0f) 50 else (brightness * 100).toInt())}%",
-                        color = Color.White.copy(alpha = 0.7f),
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.width(40.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // صف الأيقونات: إعدادات القراءة، راحة العين، قفل الأدوات، تمرير تلقائي، قائمة الفصول
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().glass(panelShape, panel).padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Rounded.Tune, contentDescription = "إعدادات القراءة", tint = Color.White)
-                    }
-
-                    IconButton(onClick = { viewModel.setEyeComfort(!eyeComfort) }) {
-                        Icon(
-                            Icons.Rounded.Visibility,
-                            contentDescription = "وضع راحة العين",
-                            tint = if (eyeComfort) AccentPrimary else Color.White
-                        )
-                    }
-
-                    IconButton(onClick = {
+                    ToolButton(Icons.Rounded.Settings, "الإعدادات", false) { showSettings = true }
+                    ToolButton(Icons.Rounded.Lock, "قفل الأدوات", false) {
                         isLocked = true
                         viewModel.setControlsVisible(false)
-                    }) {
-                        Icon(Icons.Rounded.Lock, contentDescription = "قفل أدوات التحكم", tint = Color.White)
                     }
-
-                    IconButton(onClick = { toggleAutoScroll() }) {
-                        Icon(
-                            if (autoOn) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = "تمرير تلقائي",
-                            tint = if (autoOn) AccentPrimary else Color.White
-                        )
-                    }
-
-                    IconButton(onClick = {
-                        scope.launch {
-                            chapterListData = viewModel.chaptersForQuickJump()
-                            showChapterList = true
-                        }
-                    }) {
-                        Icon(Icons.Rounded.FormatListBulleted, contentDescription = "قائمة الفصول", tint = Color.White)
-                    }
+                    ToolButton(Icons.Rounded.FormatListBulleted, "قائمة الفصول", false) { openChapterList() }
+                    ToolButton(if (autoOn) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "تمرير تلقائي", autoOn) { toggleAutoScroll() }
                 }
             }
         }
@@ -611,6 +527,26 @@ fun ReaderScreen(
                 }
             )
         }
+    }
+}
+
+/** زر مربع زجاجي تحته اسمه، ويتوهج كهرمانياً عند تفعيله */
+@Composable
+private fun ToolButton(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
+    val tint = when {
+        active -> G.Amber
+        enabled -> Color.White
+        else -> Color.White.copy(alpha = 0.3f)
+    }
+    Column(
+        Modifier.clip(RoundedCornerShape(14.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier.size(42.dp).background(if (active) G.Amber.copy(alpha = 0.2f) else Color(0x1AFFFFFF), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, contentDescription = null, tint = tint) }
+        Text(label, color = tint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
 

@@ -68,6 +68,14 @@ fun AnimatedBackdrop(modifier: Modifier = Modifier) {
                     drawLine(Color.White.copy(alpha = 1f - p), head, head + Offset(w * 0.18f, -h * 0.054f), 2.dp.toPx())
                 }
             }
+            5 -> { // ليل زجاجي كما في صور التصميم: توهجان هادئان ونجوم صغيرة
+                listOf(Triple(Color(0xFF13314A), Offset(w * 0.55f, h * 0.27f), w * 0.8f), Triple(Color(0xFF262A5C), Offset(w * 0.92f, h * 0.06f), w * 0.85f))
+                    .forEach { (col, at, rad) -> drawCircle(Brush.radialGradient(listOf(col, Color.Transparent), at, rad), rad, at) }
+                for (i in 1..34) {
+                    val a = 0.15f + 0.3f * abs(sin(t * 0.6f + i))
+                    drawCircle(Color.White.copy(alpha = a), (1 + i % 2) * 0.6.dp.toPx(), Offset(w * r(i, 0.618f), h * r(i, 0.7549f)))
+                }
+            }
             3 -> listOf(c.accent, c.second, Color(0xFF4E8C86)).forEachIndexed { i, col -> // شفق
                 val o = Offset(w * (0.5f + 0.45f * sin(t * 0.17f + i * 2.1f)), h * (0.35f + 0.3f * cos(t * 0.13f + i * 1.7f)))
                 drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.28f), Color.Transparent), o, w * 0.9f), w * 0.9f, o)
