@@ -13,6 +13,10 @@ import com.abdo.manhwa.ui.theme.rememberCoverColors
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.abdo.manhwa.ui.glass.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -60,7 +64,8 @@ fun DetailScreen(
     onOpenChapter: (Long) -> Unit,
     onEdit: () -> Unit,
     onAddChapters: () -> Unit,
-    onOpenSource: (String) -> Unit
+    onOpenSource: (String) -> Unit,
+    onLibrary: () -> Unit = {}
 ) {
     LaunchedEffect(mangaId) { viewModel.init(mangaId) }
     val state by viewModel.uiState.collectAsState()
@@ -76,7 +81,10 @@ fun DetailScreen(
     var deleteChapter by remember { mutableStateOf<ChapterEntity?>(null) }
     // التحديد المتعدد
     val selected = remember { mutableStateListOf<Long>() }
-    val selectionMode = selected.isNotEmpty()
+    var multiMode by remember { mutableStateOf(false) }
+    val selectionMode = multiMode || selected.isNotEmpty()
+    var chapterQuery by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
     var confirmDeleteSelected by remember { mutableStateOf(false) }
     var busyRedownload by remember { mutableStateOf(false) }
 
@@ -144,239 +152,174 @@ fun DetailScreen(
             intro = false
         }
     }
-    val sheet = cover.surface.copy(alpha = 0.88f)
-
-    Box(modifier = Modifier.fillMaxSize().background(cover.surface)) {
-    CoverBackdrop(
-        coverPath = manga?.coverPath,
-        surface = cover.surface,
-        accent = cover.accent,
-        modifier = Modifier.fillMaxWidth().height(560.dp)
-    )
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            TopAppBar(
-                title = { Text(if (selectionMode) "${selected.size} محدد" else (manga?.title ?: "")) },
-                navigationIcon = {
-                    IconButton(onClick = { if (selectionMode) selected.clear() else onBack() }) {
-                        if (selectionMode) Icon(Icons.Rounded.Close, contentDescription = "إلغاء التحديد")
-                        else Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
-                    }
-                },
-                actions = {
-                    if (selectionMode) {
-                        IconButton(onClick = {
-                            selected.clear()
-                            selected.addAll(state.chapters.map { it.id })
-                        }) { Icon(Icons.Rounded.SelectAll, contentDescription = "تحديد الكل") }
-                        IconButton(onClick = {
-                            redownload(state.chapters.filter { it.id in selected })
-                            selected.clear()
-                        }) { Icon(Icons.Rounded.Refresh, contentDescription = "إعادة تحميل المحدد") }
-                        IconButton(onClick = { confirmDeleteSelected = true }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "حذف المحدد", tint = MaterialTheme.colorScheme.error)
-                        }
-                        return@TopAppBar
-                    }
-                    IconButton(onClick = onEdit) {
-                        Icon(Icons.Rounded.Edit, contentDescription = "تعديل")
-                    }
-                    IconButton(onClick = { confirmDelete = true }) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (selectionMode) cover.surface else Color.Transparent,
-                    navigationIconContentColor = Color.White,
-                    titleContentColor = Color.White,
-                    actionIconContentColor = Color.White
-                )
-            )
+    val lastChapter = state.chapters.find { it.id == manga?.lastReadChapterId }
+    val startReading: () -> Unit = {
+        val target = lastChapter?.id ?: state.chapters.firstOrNull()?.id
+        if (target != null) onOpenChapter(target)
+    }
+    val openSource: () -> Unit = {
+        val url = sourceUrl
+        if (url != null) onOpenSource(url)
+        else {
+            sourceInput = ""
+            askSource = true
         }
-    ) { padding ->
+    }
+    fun endSelection() { selected.clear(); multiMode = false }
+    val visibleChapters = if (chapterQuery.isBlank()) state.chapters else state.chapters.filter { it.title.contains(chapterQuery.trim()) }
+    var more by remember { mutableStateOf(false) }
+
+    Box(modifier = Modifier.fillMaxSize().background(G.Bg)) {
+        // الغلاف نفسه كبيراً خلف الصفحة بتدرج
+        CoverBackdrop(coverPath = manga?.coverPath, surface = G.Bg, accent = cover.accent, modifier = Modifier.fillMaxWidth().height(460.dp))
+
         if (manga == null) {
-            Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (!state.isLoading) Text("تعذر العثور على المانهوا", color = Color.White) else CircularProgressIndicator(color = AccentPrimary)
             }
-            return@Scaffold
-        }
-
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)) {
-            item {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .riseIn(0, intro, fromY = 70.dp)
-                            .width(170.dp)
-                            .height(240.dp)
-                            .shadow(24.dp, RoundedCornerShape(20.dp), ambientColor = cover.glow, spotColor = cover.glow)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(SurfaceVariantDark)
-                            .border(2.dp, cover.accent.copy(alpha = 0.8f), RoundedCornerShape(20.dp))
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().statusBarsPadding(),
+                contentPadding = PaddingValues(start = 16.dp, end = RailSpace, top = 8.dp, bottom = 120.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp), Color(0x99434853)).padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (manga.coverPath != null) {
-                            AsyncImage(
-                                model = manga.coverPath,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
+                        IconButton(onClick = { if (selectionMode) endSelection() else onBack() }) {
+                            Icon(if (selectionMode) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع", tint = Color.White)
+                        }
+                        Text(
+                            if (selectionMode) "${selected.size} محدد" else "تفاصيل المانهوا",
+                            color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f), maxLines = 1
+                        )
+                        if (selectionMode) {
+                            IconButton(onClick = { selected.clear(); selected.addAll(state.chapters.map { it.id }) }) {
+                                Icon(Icons.Rounded.SelectAll, contentDescription = "تحديد الكل", tint = Color.White)
+                            }
+                        } else {
+                            IconButton(onClick = { redownload(state.chapters) }) { Icon(Icons.Rounded.Refresh, contentDescription = "إعادة تحميل الكل", tint = Color.White) }
+                            IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, contentDescription = "حذف المانهوا", tint = Color.White) }
+                            Box {
+                                IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "المزيد", tint = Color.White) }
+                                DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                                    DropdownMenuItem(text = { Text("تعديل") }, onClick = { more = false; onEdit() })
+                                    DropdownMenuItem(text = { Text("صفحة المصدر") }, onClick = { more = false; openSource() })
+                                    DropdownMenuItem(text = { Text("تحميل الفصول") }, onClick = { more = false; syncOpen = true })
+                                    DropdownMenuItem(text = { Text("إضافة فصول جديدة") }, onClick = { more = false; onAddChapters() })
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    // الغلاف على اليمين والاسم بجانبه
+                    Row(Modifier.fillMaxWidth().padding(top = 70.dp), verticalAlignment = Alignment.Bottom) {
+                        AsyncImage(
+                            model = manga.coverPath, contentDescription = null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.riseIn(0, intro, fromY = 70.dp).size(width = 120.dp, height = 172.dp)
+                                .shadow(20.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(G.Card)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            manga.title, color = Color.White, style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold, maxLines = 4, modifier = Modifier.weight(1f).riseIn(120, intro)
+                        )
+                    }
+                }
+                item {
+                    val read = state.chapters.count { it.isRead }
+                    Row(Modifier.riseIn(180, intro), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatChip("المقروء:", "\u2066$read / ${state.chapters.size}\u2069", Modifier.weight(1f)) {
+                            LinearProgressIndicator(
+                                progress = { if (state.chapters.isEmpty()) 0f else read / state.chapters.size.toFloat() },
+                                modifier = Modifier.padding(top = 4.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                                color = Color(0xFF6FC7D2), trackColor = Color(0xFF545D6E)
+                            )
+                        }
+                        StatChip("الحجم:", "\u2066$storageLabel\u2069", Modifier.weight(1f))
+                    }
+                }
+                item {
+                    Row(
+                        Modifier.riseIn(240, intro).fillMaxWidth().height(58.dp)
+                            .shadow(18.dp, RoundedCornerShape(18.dp), ambientColor = Color(0xFF89C5E1), spotColor = Color(0xFF89C5E1))
+                            .clip(RoundedCornerShape(18.dp)).background(G.Accent)
+                            .clickable(enabled = state.chapters.isNotEmpty(), onClick = startReading),
+                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = G.Ink)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (lastChapter != null) "مواصلة – ${lastChapter.title}" else "بداية القراءة",
+                            color = G.Ink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, maxLines = 1
+                        )
+                    }
+                }
+                if (manga.description.isNotBlank()) {
+                    item {
+                        Column(Modifier.riseIn(300, intro).fillMaxWidth().glass(color = Color(0xE6242D3C)).padding(18.dp)) {
+                            Text("النبذة", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(manga.description, color = Color(0xFFC3C9D9), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                item {
+                    Column {
+                        Text("الفصول (${state.chapters.size})", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ToolChip(Icons.Rounded.CheckBox, "تحديد متعدد", G.Teal) { if (selectionMode) endSelection() else multiMode = true }
+                            ToolChip(Icons.Rounded.Refresh, "إعادة تحميل", G.Teal) {
+                                if (selected.isEmpty()) { multiMode = true }
+                                else { redownload(state.chapters.filter { it.id in selected }); endSelection() }
+                            }
+                            ToolChip(Icons.Rounded.Delete, "حذف", G.Red) { if (selected.isEmpty()) multiMode = true else confirmDeleteSelected = true }
+                            ToolChip(Icons.Rounded.Search, "بحث", G.Muted) { searching = !searching; if (!searching) chapterQuery = "" }
+                        }
+                        if (searching) {
+                            OutlinedTextField(
+                                value = chapterQuery, onValueChange = { chapterQuery = it }, singleLine = true,
+                                placeholder = { Text("ابحث في الفصول") }, shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Column(
-                        modifier = Modifier.riseIn(150, intro),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            manga.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Black,
-                            color = Color.White,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        val readCount = state.chapters.count { it.isRead }
-                        Text(
-                            "${state.chapters.size} فصل · تمت قراءة $readCount",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.75f)
-                        )
-                        Text(
-                            "المساحة على الجهاز: \u2066$storageLabel\u2069",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cover.accent
+                }
+                itemsIndexed(visibleChapters, key = { _, c -> c.id }) { index, chapter ->
+                    fun toggle() { if (chapter.id in selected) selected.remove(chapter.id) else selected.add(chapter.id) }
+                    Box(Modifier.riseIn(360 + index.coerceAtMost(8) * 70, intro && index < 8, fromY = 0.dp, fromX = (-60).dp)) {
+                        ChapterRow(
+                            chapter = chapter,
+                            starred = stars.contains(chapter.id),
+                            selectionMode = selectionMode,
+                            selected = chapter.id in selected,
+                            current = chapter.id == manga.lastReadChapterId,
+                            onClick = { if (selectionMode) toggle() else onOpenChapter(chapter.id) },
+                            onLongClick = { if (selectionMode) toggle() else menuChapter = chapter }
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(18.dp))
             }
-
-            // اللوحة الزجاجية التي تصعد من الأسفل
-            item {
-                Column(
-                    modifier = Modifier
-                        .riseIn(220, intro, fromY = 220.dp)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
-                        .background(sheet)
-                        .padding(start = 16.dp, end = 16.dp, top = 18.dp)
-                ) {
-                if (manga.description.isNotBlank()) {
-                    Text(manga.description, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-
-                val lastChapter = state.chapters.find { it.id == manga.lastReadChapterId }
-                Button(
-                    onClick = {
-                        val target = lastChapter?.id ?: state.chapters.firstOrNull()?.id
-                        if (target != null) onOpenChapter(target)
-                    },
-                    enabled = state.chapters.isNotEmpty(),
-                    colors = ButtonDefaults.buttonColors(containerColor = cover.accent, contentColor = cover.onAccent),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .shadow(14.dp, RoundedCornerShape(14.dp), ambientColor = cover.glow, spotColor = cover.glow),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text(if (lastChapter != null) "مواصلة – ${lastChapter.title}" else "بداية القراءة")
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                FilledTonalButton(
-                    onClick = {
-                        val url = sourceUrl
-                        if (url != null) onOpenSource(url)
-                        else {
-                            sourceInput = ""
-                            askSource = true
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = cover.container,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Icon(Icons.Rounded.OpenInBrowser, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("صفحة المصدر")
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = { syncOpen = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.5.dp, NeonCyan),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonCyan)
-                ) {
-                    Icon(Icons.Rounded.CloudDownload, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("تحميل الفصول")
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = onAddChapters,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.5.dp, cover.accent.copy(alpha = 0.7f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = cover.accent)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("إضافة فصول جديدة")
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-                Text("الفصول", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                Spacer(modifier = Modifier.height(8.dp))
-                }
-            }
-
-            itemsIndexed(state.chapters, key = { _, c -> c.id }) { index, chapter ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(sheet)
-                        .padding(horizontal = 16.dp)
-                        .riseIn(420 + index.coerceAtMost(8) * 70, intro && index < 8, fromY = 0.dp, fromX = (-60).dp)
-                ) {
-                ChapterRow(
-                    chapter = chapter,
-                    accent = cover.accent,
-                    container = cover.container,
-                    starred = stars.contains(chapter.id),
-                    selectionMode = selectionMode,
-                    selected = chapter.id in selected,
-                    onClick = {
-                        if (selectionMode) {
-                            if (chapter.id in selected) selected.remove(chapter.id) else selected.add(chapter.id)
-                        } else onOpenChapter(chapter.id)
-                    },
-                    onLongClick = {
-                        if (selectionMode) {
-                            if (chapter.id in selected) selected.remove(chapter.id) else selected.add(chapter.id)
-                        } else menuChapter = chapter
-                    }
-                )
-                }
-            }
-
-            item { Box(modifier = Modifier.fillMaxWidth().height(24.dp).background(sheet)) }
         }
-    }
+
+        SideRail(RailItem.Library) { target ->
+            when (target) {
+                RailItem.Home -> onBack()
+                else -> onLibrary()
+            }
+        }
+
+        GlassBottomBar(
+            librarySelected = false,
+            onLibrary = onLibrary,
+            onContinue = startReading,
+            onAdd = onAddChapters,
+            addLabel = "إضافة فصول",
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 
     if (askSource && manga != null) {
@@ -498,6 +441,7 @@ fun DetailScreen(
                         }
                     }
                     selected.clear()
+                    multiMode = false
                     confirmDeleteSelected = false
                 }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
             },
@@ -524,50 +468,68 @@ fun DetailScreen(
 }
 
 @Composable
+private fun StatChip(label: String, value: String, modifier: Modifier = Modifier, extra: @Composable () -> Unit = {}) {
+    Column(modifier.glass(color = Color(0xD92C3544)).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Text(label, color = G.Muted, style = MaterialTheme.typography.bodySmall)
+        Text(value, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 2)
+        extra()
+    }
+}
+
+@Composable
+private fun ToolChip(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+    Row(
+        Modifier.glass(RoundedCornerShape(12.dp), Color(0xFF1A2334)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
 @OptIn(ExperimentalFoundationApi::class)
 private fun ChapterRow(
     chapter: ChapterEntity,
-    accent: Color,
-    container: Color,
     starred: Boolean,
     selectionMode: Boolean,
     selected: Boolean,
+    current: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
+    val shape = RoundedCornerShape(18.dp)
+    val marked = selected || (!selectionMode && current)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(container)
-            .border(1.dp, accent.copy(alpha = if (selected) 0.9f else 0.22f), RoundedCornerShape(12.dp))
+            .clip(shape)
+            .background(if (marked) Color(0xFF283A49) else G.Card)
+            .then(if (marked) Modifier.border(1.5.dp, G.Accent, shape) else Modifier.border(1.dp, Color(0x1CFFFFFF), shape))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (selectionMode) {
-            Checkbox(checked = selected, onCheckedChange = { onClick() })
-            Spacer(modifier = Modifier.width(4.dp))
+        val filled = if (selectionMode) selected else chapter.isRead
+        Icon(
+            if (filled) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+            contentDescription = null, tint = if (filled) G.Teal else Color(0xFF7D869C)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(chapter.title, color = Color.White, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+            val size = rememberChapterSizeText(chapter.filePath)
+            val status = when {
+                chapter.isRead -> "مقروء"
+                chapter.scrollPercent > 0f -> "${(chapter.scrollPercent * 100).toInt()}%"
+                else -> "غير مقروء"
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(status, color = if (chapter.isRead) G.Teal else Color(0xFF8F97AD), style = MaterialTheme.typography.bodySmall)
+                if (size.isNotEmpty()) Text("\u2066$size\u2069", color = Color(0xFF8F97AD), style = MaterialTheme.typography.bodySmall)
+            }
         }
-        if (starred) {
-            Icon(Icons.Rounded.Star, contentDescription = "مميّز", tint = Color(0xFFFFC107))
-            Spacer(modifier = Modifier.width(8.dp))
-        }
-        Text(chapter.title, color = Color.White, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        val sizeText = rememberChapterSizeText(chapter.filePath)
-        if (sizeText.isNotEmpty()) {
-            Text(
-                "\u2066$sizeText\u2069",
-                color = Color.White.copy(alpha = 0.5f),
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(horizontal = 10.dp)
-            )
-        }
-        if (chapter.isRead) {
-            Icon(Icons.Rounded.CheckCircle, contentDescription = "مقروء", tint = accent)
-        } else if (chapter.scrollPercent > 0f) {
-            Text("${(chapter.scrollPercent * 100).toInt()}%", color = NeonCyan, style = MaterialTheme.typography.labelSmall)
-        }
+        if (starred) Icon(Icons.Rounded.Star, contentDescription = "مميّز", tint = G.Star)
     }
 }

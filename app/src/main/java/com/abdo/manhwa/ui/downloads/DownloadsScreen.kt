@@ -5,6 +5,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import com.abdo.manhwa.ui.glass.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -194,8 +198,7 @@ private fun Overview(tasks: List<DlTask>, collecting: String?) {
         modifier = Modifier
             .riseIn()
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(SurfaceDark)
+            .glass(RoundedCornerShape(24.dp), G.Card.copy(alpha = 0.92f))
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -240,8 +243,7 @@ private fun StorageBar(groups: List<Group>, totalBytes: Long) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(SurfaceDark)
+            .glass(RoundedCornerShape(20.dp), G.Card.copy(alpha = 0.92f))
             .padding(16.dp)
     ) {
         Text(
@@ -277,8 +279,13 @@ private fun GroupCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(SurfaceVariantDark)
+            .clip(RoundedCornerShape(22.dp))
+            .background(if (current != null) Color(0xFF283449) else G.Card)
+            .border(
+                if (current != null) 2.dp else 1.dp,
+                if (current != null) Brush.horizontalGradient(listOf(Color(0xFF54A9BD), Color(0xFF8A6FD0))) else SolidColor(G.Line),
+                RoundedCornerShape(22.dp)
+            )
             .padding(14.dp)
     ) {
         Row(
