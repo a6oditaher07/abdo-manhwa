@@ -407,9 +407,9 @@ fun ReaderScreen(
                 Modifier.glass(RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp, topStart = 22.dp, bottomStart = 22.dp), panel).padding(vertical = 6.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                ToolButton(Icons.Rounded.LibraryBooks, "المكتبة", false, onOpenLibrary)
-                ToolButton(Icons.Rounded.MenuBook, "الفصول", false, onOpenDetail)
-                ToolButton(Icons.Rounded.Download, "التحميلات", false, onOpenDownloads)
+                ToolButton(Icons.Rounded.LibraryBooks, "المكتبة", false, onClick = onOpenLibrary)
+                ToolButton(Icons.Rounded.MenuBook, "الفصول", false, onClick = onOpenDetail)
+                ToolButton(Icons.Rounded.Download, "التحميلات", false, onClick = onOpenDownloads)
             }
         }
 
