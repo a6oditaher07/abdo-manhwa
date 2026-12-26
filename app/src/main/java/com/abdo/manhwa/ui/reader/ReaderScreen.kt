@@ -532,7 +532,7 @@ fun ReaderScreen(
 
 /** زر مربع زجاجي تحته اسمه، ويتوهج كهرمانياً عند تفعيله */
 @Composable
-private fun ToolButton(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
+private fun ToolButton(icon: ImageVector, label: String, active: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     val tint = when {
         active -> G.Amber
         enabled -> Color.White
