@@ -201,7 +201,7 @@ fun DetailScreen(
                                 Icon(Icons.Rounded.SelectAll, contentDescription = "تحديد الكل", tint = Color.White)
                             }
                         } else {
-                            IconButton(onClick = { redownload(state.chapters) }) { Icon(Icons.Rounded.Refresh, contentDescription = "إعادة تحميل الكل", tint = Color.White) }
+                            IconButton(onClick = { syncOpen = true }) { Icon(Icons.Rounded.Refresh, contentDescription = "تحميل الفصول", tint = Color.White) }
                             IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, contentDescription = "حذف المانهوا", tint = Color.White) }
                             Box {
                                 IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "المزيد", tint = Color.White) }
