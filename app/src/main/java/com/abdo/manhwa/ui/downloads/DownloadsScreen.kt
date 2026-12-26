@@ -37,6 +37,10 @@ import com.abdo.manhwa.download.DlTask
 import com.abdo.manhwa.download.DownloadCenter
 import com.abdo.manhwa.ui.common.StripedProgress
 import com.abdo.manhwa.ui.common.riseIn
+import com.abdo.manhwa.ui.common.glass
+import com.abdo.manhwa.ui.common.GlassTeal
+import com.abdo.manhwa.ui.common.GlassViolet
+import androidx.compose.ui.graphics.Brush
 import com.abdo.manhwa.ui.theme.*
 import com.abdo.manhwa.util.ChapterSize
 import com.abdo.manhwa.util.ChapterStars
@@ -140,6 +144,10 @@ fun DownloadsScreen(repository: MangaRepository, onBack: () -> Unit, onOpenDetai
                 }
             }
 
+            if (groups.isNotEmpty()) {
+                item { Text("المهام الجارية والمحفوظة (${groups.size})", color = Color.White, style = MaterialTheme.typography.titleMedium) }
+            }
+
             itemsIndexed(groups, key = { _, g -> g.key }) { index, group ->
                 GroupCard(
                     group = group,
@@ -194,8 +202,7 @@ private fun Overview(tasks: List<DlTask>, collecting: String?) {
         modifier = Modifier
             .riseIn()
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(SurfaceDark)
+            .glass()
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -205,7 +212,7 @@ private fun Overview(tasks: List<DlTask>, collecting: String?) {
                 val inset = Offset(stroke / 2, stroke / 2)
                 val arc = Size(size.width - stroke, size.height - stroke)
                 drawArc(Color.White.copy(alpha = 0.1f), 0f, 360f, false, inset, arc, style = Stroke(stroke))
-                drawArc(AccentPrimary, -90f, 360f * shown, false, inset, arc, style = Stroke(stroke, cap = StrokeCap.Round))
+                drawArc(Brush.sweepGradient(listOf(GlassTeal, GlassViolet, GlassTeal)), -90f, 360f * shown, false, inset, arc, style = Stroke(stroke, cap = StrokeCap.Round))
             }
             Text("${(shown * 100).toInt()}%", color = Color.White, style = MaterialTheme.typography.titleLarge)
         }
@@ -240,8 +247,7 @@ private fun StorageBar(groups: List<Group>, totalBytes: Long) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(SurfaceDark)
+            .glass()
             .padding(16.dp)
     ) {
         Text(
@@ -249,12 +255,15 @@ private fun StorageBar(groups: List<Group>, totalBytes: Long) {
             color = Color.White,
             style = MaterialTheme.typography.titleSmall
         )
+        val context = LocalContext.current
+        val free = remember(totalBytes) { android.os.StatFs(context.filesDir.path).availableBytes }
+        Text("المتبقي \u2066${ChapterSize.format(free)}\u2069", color = OnSurfaceMuted, style = MaterialTheme.typography.bodySmall)
         Spacer(modifier = Modifier.height(8.dp))
         Canvas(modifier = Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(9.dp))) {
             var x = 0f
             groups.forEachIndexed { index, g ->
                 val w = size.width * (g.bytes.toFloat() / totalBytes) * grow
-                drawRect(Palette[index % Palette.size], Offset(x, 0f), Size(w, size.height))
+                drawRect(Palette[index % Palette.size], Offset(x, 0f), Size((w - 2.dp.toPx()).coerceAtLeast(0f), size.height))
                 x += w
             }
         }
@@ -277,8 +286,7 @@ private fun GroupCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(SurfaceVariantDark)
+            .glass(active = current != null)
             .padding(14.dp)
     ) {
         Row(
@@ -315,6 +323,17 @@ private fun GroupCard(
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
+            }
+            if (pending.any { it.isRunning() || it.status == DlStatus.QUEUED }) {
+                IconButton(onClick = { pending.forEach { DownloadCenter.pause(it.key) } }) {
+                    Icon(Icons.Rounded.Pause, contentDescription = "إيقاف", tint = Color.White)
+                }
+            } else if (pending.isNotEmpty()) {
+                IconButton(onClick = { pending.forEach { DownloadCenter.resume(it.key) } }) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = "استئناف", tint = Color.White)
+                }
+            } else {
+                Icon(Icons.Rounded.Check, contentDescription = "مكتمل", tint = GlassTeal)
             }
             Icon(
                 if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,

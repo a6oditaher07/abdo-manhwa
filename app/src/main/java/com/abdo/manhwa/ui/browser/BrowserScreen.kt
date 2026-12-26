@@ -1,5 +1,6 @@
 package com.abdo.manhwa.ui.browser
 
+import com.abdo.manhwa.ui.common.glass
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ClipData
@@ -250,7 +251,7 @@ fun BrowserScreen(onBack: () -> Unit, initialUrl: String? = null) {
         topBar = {
             Column(modifier = Modifier.statusBarsPadding()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(8.dp).glass(28.dp).padding(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onBack) {
@@ -261,6 +262,7 @@ fun BrowserScreen(onBack: () -> Unit, initialUrl: String? = null) {
                         onValueChange = { urlText = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
+                        shape = androidx.compose.foundation.shape.CircleShape,
                         textStyle = MaterialTheme.typography.bodySmall,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = { load(urlText) })
@@ -404,6 +406,7 @@ fun BrowserScreen(onBack: () -> Unit, initialUrl: String? = null) {
                         }
                     },
                     containerColor = AccentPrimary,
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     icon = {
                         Icon(
                             if (hereTask?.status == DlStatus.DONE) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
