@@ -5,6 +5,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import com.abdo.manhwa.ui.glass.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,10 +41,6 @@ import com.abdo.manhwa.download.DlTask
 import com.abdo.manhwa.download.DownloadCenter
 import com.abdo.manhwa.ui.common.StripedProgress
 import com.abdo.manhwa.ui.common.riseIn
-import com.abdo.manhwa.ui.common.glass
-import com.abdo.manhwa.ui.common.GlassTeal
-import com.abdo.manhwa.ui.common.GlassViolet
-import androidx.compose.ui.graphics.Brush
 import com.abdo.manhwa.ui.theme.*
 import com.abdo.manhwa.util.ChapterSize
 import com.abdo.manhwa.util.ChapterStars
@@ -202,7 +202,7 @@ private fun Overview(tasks: List<DlTask>, collecting: String?) {
         modifier = Modifier
             .riseIn()
             .fillMaxWidth()
-            .glass()
+            .glass(RoundedCornerShape(24.dp), G.Card.copy(alpha = 0.92f))
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -212,7 +212,7 @@ private fun Overview(tasks: List<DlTask>, collecting: String?) {
                 val inset = Offset(stroke / 2, stroke / 2)
                 val arc = Size(size.width - stroke, size.height - stroke)
                 drawArc(Color.White.copy(alpha = 0.1f), 0f, 360f, false, inset, arc, style = Stroke(stroke))
-                drawArc(Brush.sweepGradient(listOf(GlassTeal, GlassViolet, GlassTeal)), -90f, 360f * shown, false, inset, arc, style = Stroke(stroke, cap = StrokeCap.Round))
+                drawArc(AccentPrimary, -90f, 360f * shown, false, inset, arc, style = Stroke(stroke, cap = StrokeCap.Round))
             }
             Text("${(shown * 100).toInt()}%", color = Color.White, style = MaterialTheme.typography.titleLarge)
         }
@@ -247,7 +247,7 @@ private fun StorageBar(groups: List<Group>, totalBytes: Long) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .glass()
+            .glass(RoundedCornerShape(20.dp), G.Card.copy(alpha = 0.92f))
             .padding(16.dp)
     ) {
         Text(
@@ -255,15 +255,12 @@ private fun StorageBar(groups: List<Group>, totalBytes: Long) {
             color = Color.White,
             style = MaterialTheme.typography.titleSmall
         )
-        val context = LocalContext.current
-        val free = remember(totalBytes) { android.os.StatFs(context.filesDir.path).availableBytes }
-        Text("المتبقي \u2066${ChapterSize.format(free)}\u2069", color = OnSurfaceMuted, style = MaterialTheme.typography.bodySmall)
         Spacer(modifier = Modifier.height(8.dp))
         Canvas(modifier = Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(9.dp))) {
             var x = 0f
             groups.forEachIndexed { index, g ->
                 val w = size.width * (g.bytes.toFloat() / totalBytes) * grow
-                drawRect(Palette[index % Palette.size], Offset(x, 0f), Size((w - 2.dp.toPx()).coerceAtLeast(0f), size.height))
+                drawRect(Palette[index % Palette.size], Offset(x, 0f), Size(w, size.height))
                 x += w
             }
         }
@@ -286,7 +283,13 @@ private fun GroupCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .glass(active = current != null)
+            .clip(RoundedCornerShape(22.dp))
+            .background(if (current != null) Color(0xFF283449) else G.Card)
+            .border(
+                if (current != null) 2.dp else 1.dp,
+                if (current != null) Brush.horizontalGradient(listOf(Color(0xFF54A9BD), Color(0xFF8A6FD0))) else SolidColor(G.Line),
+                RoundedCornerShape(22.dp)
+            )
             .padding(14.dp)
     ) {
         Row(
@@ -332,8 +335,6 @@ private fun GroupCard(
                 IconButton(onClick = { pending.forEach { DownloadCenter.resume(it.key) } }) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = "استئناف", tint = Color.White)
                 }
-            } else {
-                Icon(Icons.Rounded.Check, contentDescription = "مكتمل", tint = GlassTeal)
             }
             Icon(
                 if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
@@ -387,6 +388,9 @@ private fun TaskRow(task: DlTask) {
                 color = if (task.status == DlStatus.FAILED) ErrorColor else OnSurfaceMuted,
                 style = MaterialTheme.typography.labelSmall
             )
+            if (task.status == DlStatus.FAILED && task.canForce) {
+                TextButton(onClick = { DownloadCenter.forceDownload(task.key) }) { Text("تحميل على أي حال", color = NeonCyan) }
+            }
         }
         if (task.status == DlStatus.PAUSED || task.status == DlStatus.FAILED) {
             IconButton(onClick = { DownloadCenter.resume(task.key) }) {

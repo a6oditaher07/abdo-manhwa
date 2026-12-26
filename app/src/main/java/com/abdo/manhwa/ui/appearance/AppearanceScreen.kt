@@ -17,9 +17,9 @@ fun AppearanceScreen(onBack: () -> Unit) {
     ) {
         TextButton(onClick = onBack) { Text("رجوع") }
         Text("المظهر", style = MaterialTheme.typography.headlineMedium, color = OnBackgroundDark)
-        Choice("الخلفية", "background", Appearance.background, listOf("مانغا", "ساكورا", "ليل ونجوم", "شفق", "بدون"))
-        Choice("الألوان", "palette", Appearance.palette, Palettes.map { it.title })
-        Choice("الخط", "font", Appearance.font, listOf("تجوال", "المراعي", "خط الهاتف"))
+        Choice("الخلفية", "background2", Appearance.background, listOf("مانغا", "ساكورا", "ليل ونجوم", "شفق", "بدون", "ليل زجاجي"))
+        Choice("الألوان", "palette2", Appearance.palette, Palettes.map { it.title })
+        Choice("الخط", "font2", Appearance.font, listOf("القاهرة", "تجوال", "المراعي", "خط الهاتف"))
         Choice("الحركة", "motion", Appearance.motion, listOf("متوقفة", "هادئة", "غنية"))
         Choice("شكل البطاقات", "card", Appearance.card, listOf("مستديرة", "حادة كلوحة مانغا", "ناعمة جداً"))
     }

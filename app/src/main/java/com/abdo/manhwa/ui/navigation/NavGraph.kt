@@ -8,8 +8,10 @@ import android.net.Uri
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideOutVertically
+import com.abdo.manhwa.ui.home.HomeScreen
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -55,6 +57,8 @@ import com.abdo.manhwa.ui.splash.SplashScreen
 
 private const val BROWSER_ROUTE = "browser"
 private const val DOWNLOADS_ROUTE = "downloads"
+private const val HOME_ROUTE = "home"
+private const val LIBRARY_PATTERN = "library?favorites={favorites}"
 
 /** الرسم البياني الرئيسي للتنقل بين كل شاشات التطبيق، بدعم كامل لاتجاه RTL */
 @Composable
@@ -109,27 +113,48 @@ fun AbdoManhwaNavHost(
         com.abdo.manhwa.ui.common.AnimatedBackdrop(androidx.compose.ui.Modifier.matchParentSize())
         NavHost(
             navController = navController,
-            startDestination = Screen.Library.route,
-            // انتقال صفحات جنباً إلى جنب (يتوقف عند إيقاف الحركة)
-            enterTransition = { if (Appearance.motion == 0) fadeIn(tween(0)) else fadeIn(tween(280)) + slideInHorizontally(tween(360)) { -it / 4 } },
-            exitTransition = { if (Appearance.motion == 0) fadeOut(tween(0)) else fadeOut(tween(180)) + slideOutHorizontally(tween(360)) { it / 4 } },
-            popEnterTransition = { if (Appearance.motion == 0) fadeIn(tween(0)) else fadeIn(tween(280)) + slideInHorizontally(tween(360)) { it / 4 } },
-            popExitTransition = { if (Appearance.motion == 0) fadeOut(tween(0)) else fadeOut(tween(180)) + slideOutHorizontally(tween(360)) { -it / 4 } }
+            startDestination = HOME_ROUTE,
+            // الصفحة الجديدة تصعد وتظهر بتدرج (تتوقف عند إيقاف الحركة)
+            enterTransition = { if (Appearance.motion == 0) fadeIn(tween(0)) else fadeIn(tween(350)) + slideInVertically(tween(380)) { it / 24 } + scaleIn(tween(380), initialScale = 0.98f) },
+            exitTransition = { fadeOut(tween(if (Appearance.motion == 0) 0 else 200)) },
+            popEnterTransition = { fadeIn(tween(if (Appearance.motion == 0) 0 else 300)) },
+            popExitTransition = { if (Appearance.motion == 0) fadeOut(tween(0)) else fadeOut(tween(250)) + slideOutVertically(tween(300)) { it / 24 } }
         ) {
 
             composable(Screen.Splash.route) {
                 SplashScreen(onFinished = {
-                    navController.navigate(Screen.Library.route) {
+                    navController.navigate(HOME_ROUTE) {
                         popUpTo(Screen.Splash.route) { inclusive = true }
                     }
                 })
             }
 
-            composable(Screen.Library.route) {
+            composable(HOME_ROUTE) {
+                val vm: LibraryViewModel = viewModel(
+                    factory = AppViewModelFactory(repository, settingsDataStore) { repo, _ -> LibraryViewModel(repo) }
+                )
+                HomeScreen(
+                    viewModel = vm,
+                    onOpenDetail = { navController.navigate(Screen.Detail.createRoute(it)) },
+                    onContinueReading = { m, c -> navController.navigate(Screen.Reader.createRoute(m, c)) },
+                    onLibrary = { fav -> navController.navigate("library?favorites=$fav") },
+                    onAddManga = { navController.navigate(Screen.AddManga.createRoute()) },
+                    onDownloads = { navController.navigate(DOWNLOADS_ROUTE) },
+                    onBrowser = { navController.navigate(BROWSER_ROUTE) },
+                    onAppearance = { navController.navigate("appearance") }
+                )
+            }
+
+            composable(
+                route = LIBRARY_PATTERN,
+                arguments = listOf(navArgument("favorites") { type = NavType.BoolType; defaultValue = false })
+            ) { entry ->
                 val vm: LibraryViewModel = viewModel(
                     factory = AppViewModelFactory(repository, settingsDataStore) { repo, _ -> LibraryViewModel(repo) }
                 )
                 LibraryScreen(
+                    onHome = { navController.popBackStack(HOME_ROUTE, inclusive = false) },
+                    startFavorites = entry.arguments?.getBoolean("favorites") == true,
                     onAppearance = { navController.navigate("appearance") },
                     viewModel = vm,
                     onOpenDetail = { mangaId -> navController.navigate(Screen.Detail.createRoute(mangaId)) },
@@ -177,7 +202,7 @@ fun AbdoManhwaNavHost(
                     viewModel = vm,
                     existingMangaId = if (mangaId > 0) mangaId else null,
                     onDone = {
-                        navController.popBackStack(Screen.Library.route, inclusive = false)
+                        navController.popBackStack(HOME_ROUTE, inclusive = false)
                     },
                     onBack = { navController.popBackStack() }
                 )
@@ -200,7 +225,8 @@ fun AbdoManhwaNavHost(
                     },
                     onEdit = { navController.navigate(Screen.AddManga.createRoute(mangaId)) },
                     onAddChapters = { navController.navigate(Screen.AddManga.createRoute(mangaId)) },
-                    onOpenSource = { url -> navController.navigate("$BROWSER_ROUTE?url=" + Uri.encode(url)) }
+                    onOpenSource = { url -> navController.navigate("$BROWSER_ROUTE?url=" + Uri.encode(url)) },
+                    onLibrary = { navController.navigate("library?favorites=false") }
                 )
             }
 
@@ -221,6 +247,9 @@ fun AbdoManhwaNavHost(
                     mangaId = mangaId,
                     chapterId = chapterId,
                     onBack = { navController.popBackStack() },
+                    onOpenLibrary = { navController.navigate("library?favorites=false") { popUpTo(HOME_ROUTE) } },
+                    onOpenDetail = { navController.navigate(Screen.Detail.createRoute(mangaId)) { popUpTo(HOME_ROUTE) } },
+                    onOpenDownloads = { navController.navigate(DOWNLOADS_ROUTE) },
                     onNavigateToChapter = { newChapterId ->
                         navController.navigate(Screen.Reader.createRoute(mangaId, newChapterId)) {
                             popUpTo(Screen.Reader.route) { inclusive = true }

@@ -109,7 +109,11 @@ data class DlTask(
     val status: DlStatus = DlStatus.QUEUED,
     val done: Int = 0,
     val total: Int = 0,
-    val error: String? = null
+    val error: String? = null,
+    /** طلب المستخدم «تحميل على أي حال» (فصل جانبي قصير) */
+    val force: Boolean = false,
+    /** فشل بسبب قلة الصور، فيُعرض زر «تحميل على أي حال» */
+    val canForce: Boolean = false
 ) {
     val percent: Float get() = if (total > 0) done.toFloat() / total else 0f
 }
@@ -194,7 +198,9 @@ object DownloadCenter {
                     chapterTitle = o.getString("chapterTitle"),
                     mangaUrl = o.optString("mangaUrl").ifBlank { null },
                     status = if (o.optString("status") == DlStatus.FAILED.name) DlStatus.FAILED else DlStatus.PAUSED,
-                    error = o.optString("error").ifBlank { null }
+                    error = o.optString("error").ifBlank { null },
+                    force = o.optBoolean("force"),
+                    canForce = o.optBoolean("canForce")
                 )
             }
         } catch (e: Exception) {
@@ -228,6 +234,8 @@ object DownloadCenter {
                         .put("mangaUrl", t.mangaUrl ?: "")
                         .put("status", t.status.name)
                         .put("error", t.error ?: "")
+                        .put("force", t.force)
+                        .put("canForce", t.canForce)
                 )
             }
             val target = queueFile()
@@ -396,7 +404,9 @@ object DownloadCenter {
         val health = repository.chapterHealth(libraryTitle)
         val counts = health.mapNotNull { it.images }.filter { it > 0 }.sorted()
         val median = if (counts.size >= 3) counts[counts.size / 2] else null
+        val forced = forcedPrefs()
         val suspicious = health
+            .filter { h -> !forced.contains(forcedId(libraryTitle, h.title)) }
             .filter { h ->
                 val n = h.images
                 n != null && (
@@ -517,6 +527,16 @@ object DownloadCenter {
         }
         pump()
     }
+
+    /** يعيد تحميل الفصل متجاوزاً شرط عدد الصور */
+    fun forceDownload(key: String) {
+        update(key) { copy(force = true, canForce = false, status = DlStatus.QUEUED, error = null) }
+        pump()
+    }
+
+    private fun forcedPrefs() = appContext.getSharedPreferences("forced_chapters", android.content.Context.MODE_PRIVATE)
+
+    private fun forcedId(manga: String, chapter: String) = normalizeTitleKey(manga) + "|" + normalizeTitleKey(chapter)
 
     fun cancel(key: String) {
         jobs[key]?.cancel()
@@ -663,7 +683,7 @@ object DownloadCenter {
 
         // قارن بعدد الصور المعتاد في هذه المانهوا: العدد القليل جداً يعني أننا التقطنا صوراً خاطئة
         val typical = repository.typicalImageCount(task.mangaTitle)
-        if (typical != null && typical >= 10 && found.size * 10 < typical * 4) {
+        if (!task.force && typical != null && typical >= 10 && found.size * 10 < typical * 4) {
             if (fromHint) {
                 log("عدد الصور المقروء من الصفحة (${found.size}) قليل مقارنة بالمعتاد ($typical): إعادة فحص الفصل")
                 update(key) { copy(status = DlStatus.EXTRACTING, error = null) }
@@ -671,6 +691,7 @@ object DownloadCenter {
                 fromHint = false
             }
             if (found.size * 10 < typical * 4) {
+                update(key) { copy(canForce = true) }
                 fail(
                     key,
                     "عدد الصور (${found.size}) أقل بكثير من المعتاد في هذه المانهوا (حوالي $typical). " +
@@ -692,7 +713,8 @@ object DownloadCenter {
 
         // احذف الصور التي لا تشبه صفحات الفصل (أيقونات صغيرة أو لافتات عريضة رفيعة)
         val kept = withContext(Dispatchers.IO) { dropJunkImages(staging) }
-        if (kept == 0 || kept * 2 < urls.size) {
+        if (kept == 0 || (!task.force && kept * 2 < urls.size)) {
+            if (kept > 0) update(key) { copy(canForce = true) }
             fail(key, "معظم الصور المحمّلة لا تشبه صفحات فصل (صغيرة أو إعلانات). لم يُحفظ الفصل")
             return
         }
@@ -705,6 +727,8 @@ object DownloadCenter {
             fail(key, "فشل الفحص النهائي للفصل: صور ناقصة أو تالفة (${onDisk.size} من $kept). أعد المحاولة")
             return
         }
+
+        if (task.force) forcedPrefs().edit().putBoolean(forcedId(task.mangaTitle, task.chapterTitle), true).apply()
 
         importMutex.withLock {
             val existing = repository.findMangaByTitle(task.mangaTitle)
