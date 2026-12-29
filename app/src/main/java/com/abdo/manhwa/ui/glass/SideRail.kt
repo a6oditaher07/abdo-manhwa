@@ -47,7 +47,8 @@ enum class RailItem(val label: String, val icon: ImageVector) {
     Favorites("المفضلة", Icons.Outlined.BookmarkBorder),
     Downloads("التحميلات", Icons.Outlined.Download),
     Browser("المتصفح", Icons.Outlined.Language),
-    Appearance_("المظهر", Icons.Outlined.Settings)
+    Appearance_("المظهر", Icons.Outlined.Settings),
+    Companion_("رفيقتي", Icons.Outlined.Face)
 }
 
 /** المساحة التي تتركها الشاشات للشريط وهو مطوي (جهة اليسار = نهاية السطر بالعربية) */

@@ -65,7 +65,8 @@ fun DetailScreen(
     onEdit: () -> Unit,
     onAddChapters: () -> Unit,
     onOpenSource: (String) -> Unit,
-    onLibrary: () -> Unit = {}
+    onLibrary: () -> Unit = {},
+    onCompanion: () -> Unit = {}
 ) {
     LaunchedEffect(mangaId) { viewModel.init(mangaId) }
     val state by viewModel.uiState.collectAsState()
@@ -315,6 +316,7 @@ fun DetailScreen(
         SideRail(RailItem.Library) { target ->
             when (target) {
                 RailItem.Home -> onBack()
+                RailItem.Companion_ -> onCompanion()
                 else -> onLibrary()
             }
         }

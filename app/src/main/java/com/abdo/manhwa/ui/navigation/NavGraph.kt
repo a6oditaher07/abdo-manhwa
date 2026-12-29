@@ -4,6 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import com.abdo.manhwa.companion.CompanionScreen
+import com.abdo.manhwa.companion.CompanionViewModel
+import com.abdo.manhwa.companion.CustomizeScreen
 import android.net.Uri
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -58,6 +62,8 @@ import com.abdo.manhwa.ui.splash.SplashScreen
 private const val BROWSER_ROUTE = "browser"
 private const val DOWNLOADS_ROUTE = "downloads"
 private const val HOME_ROUTE = "home"
+private const val COMPANION_ROUTE = "companion"
+private const val CUSTOMIZE_ROUTE = "companion/customize"
 private const val LIBRARY_PATTERN = "library?favorites={favorites}"
 
 /** الرسم البياني الرئيسي للتنقل بين كل شاشات التطبيق، بدعم كامل لاتجاه RTL */
@@ -141,7 +147,8 @@ fun AbdoManhwaNavHost(
                     onAddManga = { navController.navigate(Screen.AddManga.createRoute()) },
                     onDownloads = { navController.navigate(DOWNLOADS_ROUTE) },
                     onBrowser = { navController.navigate(BROWSER_ROUTE) },
-                    onAppearance = { navController.navigate("appearance") }
+                    onAppearance = { navController.navigate("appearance") },
+                    onCompanion = { navController.navigate(COMPANION_ROUTE) }
                 )
             }
 
@@ -155,6 +162,7 @@ fun AbdoManhwaNavHost(
                 LibraryScreen(
                     onHome = { navController.popBackStack(HOME_ROUTE, inclusive = false) },
                     startFavorites = entry.arguments?.getBoolean("favorites") == true,
+                    onCompanion = { navController.navigate(COMPANION_ROUTE) },
                     onAppearance = { navController.navigate("appearance") },
                     viewModel = vm,
                     onOpenDetail = { mangaId -> navController.navigate(Screen.Detail.createRoute(mangaId)) },
@@ -166,6 +174,21 @@ fun AbdoManhwaNavHost(
                     onOpenBrowser = { navController.navigate(BROWSER_ROUTE) },
                     onOpenDownloads = { navController.navigate(DOWNLOADS_ROUTE) }
                 )
+            }
+
+            // نموذج واحد على مستوى النشاط، فيتشارك التخصيص والدردشة نفس الشخصية
+            composable(COMPANION_ROUTE) {
+                val vm: CompanionViewModel = viewModel(viewModelStoreOwner = hostContext.findActivity() as ComponentActivity)
+                CompanionScreen(
+                    viewModel = vm,
+                    onBack = { navController.popBackStack() },
+                    onCustomize = { navController.navigate(CUSTOMIZE_ROUTE) }
+                )
+            }
+
+            composable(CUSTOMIZE_ROUTE) {
+                val vm: CompanionViewModel = viewModel(viewModelStoreOwner = hostContext.findActivity() as ComponentActivity)
+                CustomizeScreen(viewModel = vm, onBack = { navController.popBackStack() })
             }
 
             composable("appearance") {
@@ -226,7 +249,8 @@ fun AbdoManhwaNavHost(
                     onEdit = { navController.navigate(Screen.AddManga.createRoute(mangaId)) },
                     onAddChapters = { navController.navigate(Screen.AddManga.createRoute(mangaId)) },
                     onOpenSource = { url -> navController.navigate("$BROWSER_ROUTE?url=" + Uri.encode(url)) },
-                    onLibrary = { navController.navigate("library?favorites=false") }
+                    onLibrary = { navController.navigate("library?favorites=false") },
+                    onCompanion = { navController.navigate(COMPANION_ROUTE) }
                 )
             }
 

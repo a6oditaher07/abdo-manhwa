@@ -44,7 +44,8 @@ fun LibraryScreen(
     onOpenBrowser: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
     onHome: () -> Unit = {},
-    startFavorites: Boolean = false
+    startFavorites: Boolean = false,
+    onCompanion: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var longPressedItem by remember { mutableStateOf<LibraryItemUi?>(null) }
@@ -144,6 +145,7 @@ fun LibraryScreen(
                 RailItem.Downloads -> onOpenDownloads()
                 RailItem.Browser -> onOpenBrowser()
                 RailItem.Appearance_ -> onAppearance()
+                RailItem.Companion_ -> onCompanion()
             }
         }
 

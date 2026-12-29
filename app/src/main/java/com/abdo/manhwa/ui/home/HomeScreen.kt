@@ -42,7 +42,8 @@ fun HomeScreen(
     onAddManga: () -> Unit,
     onDownloads: () -> Unit,
     onBrowser: () -> Unit,
-    onAppearance: () -> Unit
+    onAppearance: () -> Unit,
+    onCompanion: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
     val items = state.items
@@ -125,6 +126,7 @@ fun HomeScreen(
                 RailItem.Downloads -> onDownloads()
                 RailItem.Browser -> onBrowser()
                 RailItem.Appearance_ -> onAppearance()
+                RailItem.Companion_ -> onCompanion()
             }
         }
 
