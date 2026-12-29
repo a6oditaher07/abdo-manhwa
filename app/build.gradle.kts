@@ -113,6 +113,8 @@ dependencies {
     // Accompanist system UI controller (لضبط ألوان الحالة إن لزم)
     implementation("com.google.accompanist:accompanist-systemuicontroller:0.34.0")
 
+    testImplementation("junit:junit:4.13.2")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
