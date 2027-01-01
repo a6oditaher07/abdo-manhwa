@@ -22,15 +22,24 @@ object Appearance {
     var motion by mutableIntStateOf(2); private set     // 0 متوقفة 1 هادئة 2 غنية
     var card by mutableIntStateOf(0); private set
 
+    var videoUri by mutableStateOf<String?>(null); private set
+    var videoMode by mutableIntStateOf(0); private set
+
+    fun setVideo(uri: String?) {
+        videoUri = uri
+        prefs?.edit()?.putString("videoUri", uri)?.apply()
+    }
+
     fun load(context: Context) {
         val p = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
         prefs = p
         palette = p.getInt("palette2", 0); background = p.getInt("background2", 5)
         font = p.getInt("font2", 0); motion = p.getInt("motion", 2); card = p.getInt("card", 0)
+        videoUri = p.getString("videoUri", null); videoMode = p.getInt("videoMode", 0)
     }
 
     fun set(key: String, v: Int) {
-        when (key) { "palette2" -> palette = v; "background2" -> background = v; "font2" -> font = v; "motion" -> motion = v; "card" -> card = v }
+        when (key) { "palette2" -> palette = v; "background2" -> background = v; "font2" -> font = v; "motion" -> motion = v; "card" -> card = v; "videoMode" -> videoMode = v }
         prefs?.edit()?.putInt(key, v)?.apply()
     }
 

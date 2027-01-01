@@ -88,7 +88,7 @@ fun GlassBottomBar(
     addLabel: String = "إضافة مانهوا"
 ) {
     Row(
-        modifier.navigationBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth()
+        modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 88.dp).fillMaxWidth()
             .shadow(16.dp, RoundedCornerShape(40.dp)).glass(RoundedCornerShape(40.dp), Color(0xF2333A4C))
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically

@@ -1,6 +1,11 @@
 package com.abdo.manhwa.ui.library
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -76,7 +81,7 @@ fun LibraryScreen(
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = RailSpace, top = 12.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = RailSpace, top = 12.dp, bottom = 200.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -90,28 +95,30 @@ fun LibraryScreen(
                                 modifier = Modifier.glass(RoundedCornerShape(30.dp), Color(0x12FFFFFF)).padding(horizontal = 14.dp, vertical = 2.dp)
                             )
                         }
+                        var sortMenu by remember { mutableStateOf(false) }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            GlassIconButton(Icons.Outlined.Tune, "ترتيب وتصفية", { sortMenu = true }, size = 54.dp)
+                            Text("ترتيب وتصفية", color = G.Muted, style = MaterialTheme.typography.labelSmall)
+                            DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                                DropdownMenuItem(text = { Text("ترتيب حسب الأحدث") }, onClick = { sortByTitle = false; sortMenu = false })
+                                DropdownMenuItem(text = { Text("ترتيب حسب الاسم") }, onClick = { sortByTitle = true; sortMenu = false })
+                                DropdownMenuItem(text = { Text("عرض الكل") }, onClick = { favoritesOnly = false; sortMenu = false })
+                                DropdownMenuItem(text = { Text("المفضلة فقط") }, onClick = { favoritesOnly = true; sortMenu = false })
+                            }
+                        }
+                        Spacer(Modifier.width(10.dp))
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             GlassIconButton(Icons.Outlined.Palette, "المظهر", onAppearance, size = 54.dp)
                             Text("المظهر", color = G.Muted, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    var menu by remember { mutableStateOf(false) }
                     OutlinedTextField(
                         value = uiState.query,
                         onValueChange = viewModel::onSearchQueryChange,
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = { Text("ابحث عن مانهوا...", color = G.Muted) },
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        trailingIcon = {
-                            Box {
-                                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.Tune, contentDescription = "ترتيب وتصفية") }
-                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                    DropdownMenuItem(text = { Text(if (sortByTitle) "ترتيب حسب الأحدث" else "ترتيب حسب الاسم") }, onClick = { sortByTitle = !sortByTitle; menu = false })
-                                    DropdownMenuItem(text = { Text(if (favoritesOnly) "عرض الكل" else "المفضلة فقط") }, onClick = { favoritesOnly = !favoritesOnly; menu = false })
-                                }
-                            }
-                        },
                         singleLine = true,
                         shape = RoundedCornerShape(20.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -120,7 +127,31 @@ fun LibraryScreen(
                         )
                     )
                     Spacer(Modifier.height(12.dp))
-                    SectionTitle(if (favoritesOnly) "المفضلة" else "مكتبتي")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassChip("الأحدث", !sortByTitle) { sortByTitle = false }
+                        GlassChip("الاسم", sortByTitle) { sortByTitle = true }
+                        GlassChip("عرض الكل", !favoritesOnly) { favoritesOnly = false }
+                        GlassChip("المفضلة فقط", favoritesOnly) { favoritesOnly = true }
+                    }
+                    if (lastRead != null) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp), Color(0x22FFFFFF))
+                                .clickable(onClick = continueReading).padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AsyncImage(
+                                model = lastRead.coverPath, contentDescription = null, contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(60.dp, 84.dp).clip(RoundedCornerShape(12.dp))
+                            )
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text("أكمل القراءة", color = Color.White, fontWeight = FontWeight.ExtraBold)
+                                Text(lastRead.title, color = Color.White, maxLines = 1)
+                                Text(lastChapterTitle ?: "", color = G.Muted, maxLines = 1)
+                            }
+                            Button(onClick = continueReading) { Text("متابعة") }
+                        }
+                    }
                 }
             }
             if (uiState.isEmpty) {
@@ -239,6 +270,15 @@ fun LibraryScreen(
             }
         )
     }
+}
+
+@Composable
+private fun GlassChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label, color = Color.White, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+        modifier = Modifier.glass(RoundedCornerShape(30.dp), if (selected) Color(0x669A95F5) else Color(0x18FFFFFF))
+            .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 12.dp)
+    )
 }
 
 private fun Modifier.clickableRow(onClick: () -> Unit): Modifier =

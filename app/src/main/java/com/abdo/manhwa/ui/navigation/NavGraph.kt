@@ -110,7 +110,7 @@ fun AbdoManhwaNavHost(
         val navController = rememberNavController()
 
         androidx.compose.foundation.layout.Box {
-        com.abdo.manhwa.ui.common.AnimatedBackdrop(androidx.compose.ui.Modifier.matchParentSize())
+        com.abdo.manhwa.ui.common.AppBackground(androidx.compose.ui.Modifier.matchParentSize())
         NavHost(
             navController = navController,
             startDestination = HOME_ROUTE,

@@ -48,43 +48,37 @@ fun MangaCard(
     val pressed by source.collectIsPressedAsState()
     val pressScale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(dampingRatio = 0.55f, stiffness = 500f), label = "press")
 
-    Box(
+    Row(
         modifier = modifier
             .scale(pressScale)
-            .aspectRatio(0.77f)
-            .shadow(12.dp, shape)
+            .height(150.dp)
             .clip(shape)
-            .background(G.Card)
+            .background(Color(0x26FFFFFF))
             .border(1.dp, Color(0x2EFFFFFF), shape)
             .combinedClickable(interactionSource = source, indication = null, onClick = onClick, onLongClick = onLongPress)
+            .padding(10.dp)
     ) {
-        if (item.manga.coverPath != null) {
-            AsyncImage(model = item.manga.coverPath, contentDescription = item.manga.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        } else {
-            Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = Color(0x40FFFFFF), modifier = Modifier.align(Alignment.Center).size(40.dp))
-        }
-        Text(
-            "${item.totalChapters} فصل", color = Color.White, style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
-                .background(Color(0xCC2A3047), RoundedCornerShape(30.dp))
-                .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(30.dp))
-                .padding(horizontal = 10.dp, vertical = 2.dp)
-        )
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xC03A4054), Color(0xF0262C40))))
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-        ) {
-            Text(item.manga.title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (item.manga.isFavorite) Icon(Icons.Rounded.Star, contentDescription = "مفضلة", tint = G.Star, modifier = Modifier.size(16.dp))
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.height(20.dp)) {
+                if (item.manga.isFavorite) Icon(Icons.Rounded.Star, contentDescription = "مفضلة", tint = G.Violet)
             }
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.width(72.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
-                color = Color(0xFFB1BDF6), trackColor = Color(0x26FFFFFF)
-            )
+            Text(item.manga.title, color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Column {
+                Text("${item.totalChapters} فصل", color = G.Muted, style = MaterialTheme.typography.labelSmall)
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().height(3.dp),
+                    color = G.Violet, trackColor = Color(0x26FFFFFF)
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.width(80.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(G.Card), contentAlignment = Alignment.Center) {
+            if (item.manga.coverPath != null) {
+                AsyncImage(model = item.manga.coverPath, contentDescription = item.manga.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = Color(0x40FFFFFF))
+            }
         }
     }
 }

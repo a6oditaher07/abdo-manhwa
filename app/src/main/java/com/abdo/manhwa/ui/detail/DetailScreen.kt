@@ -180,7 +180,7 @@ fun DetailScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().statusBarsPadding(),
-                contentPadding = PaddingValues(start = 16.dp, end = RailSpace, top = 8.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = RailSpace, top = 8.dp, bottom = 200.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 item {
